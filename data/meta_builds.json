@@ -1,34 +1,87 @@
 {
   "schema_version": 1,
   "source": "poeengine.com",
-  "generated_at": "2026-12-26T23:34:18Z",
+  "generated_at": "2026-12-27T16:40:43Z",
   "archetypes": [
     {
-      "id": "ritualist_rapid_shot",
-      "name": "Ritualist Rapid Shot",
-      "ascendancy": "Ritualist",
+      "id": "amazon_rapid_shot",
+      "name": "Amazon Rapid Shot",
+      "ascendancy": "Amazon",
       "main_skill": "Rapid Shot",
       "defense_profile": "life_evasion",
       "offense_profile": "elemental_hit",
       "weapon_categories": [
         "weapon.crossbow"
       ],
-      "popularity_weight": 1.34,
+      "popularity_weight": 1.29,
       "stat_weights": {
         "all_attrs": 0.45,
         "attack_speed": 1.35,
         "chaos_res": 1.15,
         "cold_damage": 1.25,
-        "crit_chance": 1.25,
-        "crit_damage": 1.45,
         "ele_res": 1.0,
         "evasion": 1.15,
         "flat_attack_damage": 1.3,
         "life": 1.35,
         "lvl_projectile": 2.1,
         "move_speed": 1.25,
-        "spirit": 1.4,
         "weapon_dps": 1.8
+      }
+    },
+    {
+      "id": "shaman_flameblast",
+      "name": "Shaman Flameblast",
+      "ascendancy": "Shaman",
+      "main_skill": "Flameblast",
+      "defense_profile": "es_hybrid",
+      "offense_profile": "ignite",
+      "weapon_categories": [
+        "weapon.staff"
+      ],
+      "popularity_weight": 1.27,
+      "stat_weights": {
+        "all_attrs": 0.45,
+        "cast_speed": 1.45,
+        "chaos_res": 1.15,
+        "ele_res": 1.0,
+        "es": 1.35,
+        "fire_damage": 1.25,
+        "life": 1.0,
+        "lvl_spell": 2.4,
+        "mana": 1.15,
+        "mana_regen": 1.25,
+        "move_speed": 1.25,
+        "spell_damage": 1.3,
+        "spirit": 1.4
+      }
+    },
+    {
+      "id": "lich_incinerate",
+      "name": "Lich Incinerate",
+      "ascendancy": "Lich",
+      "main_skill": "Incinerate",
+      "defense_profile": "evasion_es",
+      "offense_profile": "hit_crit",
+      "weapon_categories": [
+        "weapon.staff"
+      ],
+      "popularity_weight": 1.25,
+      "stat_weights": {
+        "all_attrs": 0.45,
+        "cast_speed": 1.45,
+        "chaos_res": 1.15,
+        "crit_chance": 1.25,
+        "crit_damage": 1.45,
+        "ele_res": 1.0,
+        "es": 1.35,
+        "fire_damage": 1.25,
+        "life": 1.0,
+        "lvl_spell": 2.4,
+        "mana": 1.15,
+        "mana_regen": 1.25,
+        "move_speed": 1.25,
+        "spell_damage": 1.3,
+        "spirit": 1.4
       }
     },
     {
@@ -41,7 +94,7 @@
       "weapon_categories": [
         "weapon.staff"
       ],
-      "popularity_weight": 1.31,
+      "popularity_weight": 1.23,
       "stat_weights": {
         "all_attrs": 0.45,
         "cast_speed": 1.45,
@@ -58,62 +111,6 @@
         "move_speed": 1.25,
         "spell_damage": 1.3,
         "spirit": 1.4
-      }
-    },
-    {
-      "id": "ssf_abyssal_lich_incinerate",
-      "name": "Abyssal Lich Incinerate",
-      "ascendancy": "Abyssal Lich",
-      "main_skill": "Incinerate",
-      "defense_profile": "es_hybrid",
-      "offense_profile": "ignite",
-      "weapon_categories": [
-        "weapon.wand",
-        "armour.focus"
-      ],
-      "popularity_weight": 1.31,
-      "stat_weights": {
-        "all_attrs": 0.45,
-        "cast_speed": 1.45,
-        "chaos_res": 1.15,
-        "ele_res": 1.0,
-        "es": 1.35,
-        "fire_damage": 1.25,
-        "life": 1.0,
-        "lvl_spell": 2.4,
-        "mana": 1.15,
-        "mana_regen": 1.25,
-        "move_speed": 1.25,
-        "spell_damage": 1.3,
-        "spirit": 1.4
-      }
-    },
-    {
-      "id": "master_at_arms_eviscerate",
-      "name": "Master at Arms Eviscerate",
-      "ascendancy": "Master at Arms",
-      "main_skill": "Eviscerate",
-      "defense_profile": "life_armour",
-      "offense_profile": "hit_crit",
-      "weapon_categories": [
-        "weapon.twosword"
-      ],
-      "popularity_weight": 1.27,
-      "stat_weights": {
-        "all_attrs": 0.45,
-        "armour": 1.1,
-        "attack_speed": 1.35,
-        "chaos_res": 1.15,
-        "crit_chance": 1.25,
-        "crit_damage": 1.45,
-        "ele_res": 1.0,
-        "flat_attack_damage": 1.3,
-        "life": 1.35,
-        "lvl_melee": 2.0,
-        "move_speed": 1.25,
-        "phys_damage": 1.3,
-        "spirit": 1.4,
-        "weapon_dps": 1.8
       }
     },
     {
@@ -145,33 +142,6 @@
       }
     },
     {
-      "id": "chronomancer_flameblast",
-      "name": "Chronomancer Flameblast",
-      "ascendancy": "Chronomancer",
-      "main_skill": "Flameblast",
-      "defense_profile": "es_hybrid",
-      "offense_profile": "hit_crit",
-      "weapon_categories": [
-        "weapon.staff"
-      ],
-      "popularity_weight": 1.22,
-      "stat_weights": {
-        "all_attrs": 0.45,
-        "cast_speed": 1.45,
-        "chaos_res": 1.15,
-        "crit_chance": 1.25,
-        "crit_damage": 1.45,
-        "ele_res": 1.0,
-        "es": 1.35,
-        "fire_damage": 1.25,
-        "life": 1.0,
-        "lvl_spell": 2.4,
-        "move_speed": 1.25,
-        "spell_damage": 1.3,
-        "spirit": 1.4
-      }
-    },
-    {
       "id": "amazon_galvanic_rounds",
       "name": "Amazon Galvanic Rounds",
       "ascendancy": "Amazon",
@@ -200,75 +170,109 @@
       }
     },
     {
-      "id": "lich_summon_spectre",
-      "name": "Lich Summon Spectre",
-      "ascendancy": "Lich",
-      "main_skill": "Summon Spectre",
-      "defense_profile": "es_hybrid",
-      "offense_profile": "minion_spirit",
+      "id": "master_at_arms_eviscerate",
+      "name": "Master at Arms Eviscerate",
+      "ascendancy": "Master at Arms",
+      "main_skill": "Eviscerate",
+      "defense_profile": "life_armour",
+      "offense_profile": "hit_crit",
       "weapon_categories": [
-        "weapon.sceptre",
-        "armour.shield"
+        "weapon.twosword"
       ],
-      "popularity_weight": 1.21,
+      "popularity_weight": 1.19,
       "stat_weights": {
         "all_attrs": 0.45,
+        "armour": 1.1,
+        "attack_speed": 1.35,
         "chaos_res": 1.15,
+        "crit_chance": 1.25,
+        "crit_damage": 1.45,
         "ele_res": 1.0,
-        "es": 1.35,
-        "life": 1.0,
-        "lvl_minion": 2.6,
-        "minion_damage": 1.5,
+        "flat_attack_damage": 1.3,
+        "life": 1.35,
+        "lvl_melee": 2.0,
         "move_speed": 1.25,
-        "spirit": 1.9
+        "phys_damage": 1.3,
+        "spirit": 1.4,
+        "weapon_dps": 1.8
       }
     },
     {
-      "id": "mid_game_lich_summon_spectre",
-      "name": "Lich Summon Spectre",
-      "ascendancy": "Lich",
-      "main_skill": "Summon Spectre",
-      "defense_profile": "ci_evasion_es",
-      "offense_profile": "minion_spirit",
-      "weapon_categories": [
-        "weapon.sceptre",
-        "armour.shield"
-      ],
-      "popularity_weight": 1.21,
-      "stat_weights": {
-        "all_attrs": 0.45,
-        "ele_res": 1.0,
-        "es": 1.65,
-        "lvl_minion": 2.6,
-        "minion_damage": 1.5,
-        "move_speed": 1.25,
-        "spirit": 1.9
-      }
-    },
-    {
-      "id": "lich_rapid_shot",
-      "name": "Lich Rapid Shot",
-      "ascendancy": "Lich",
+      "id": "spirit_walker_rapid_shot",
+      "name": "Spirit Walker Rapid Shot",
+      "ascendancy": "Spirit Walker",
       "main_skill": "Rapid Shot",
-      "defense_profile": "evasion_es",
+      "defense_profile": "ci_es",
       "offense_profile": "elemental_hit",
       "weapon_categories": [
         "weapon.crossbow"
       ],
-      "popularity_weight": 1.21,
+      "popularity_weight": 1.18,
       "stat_weights": {
         "all_attrs": 0.45,
         "attack_speed": 1.35,
-        "chaos_res": 1.15,
-        "cold_damage": 1.25,
+        "crit_chance": 1.25,
+        "crit_damage": 1.45,
         "ele_res": 1.0,
-        "es": 1.35,
+        "es": 1.65,
+        "fire_damage": 1.25,
         "flat_attack_damage": 1.3,
-        "life": 1.0,
         "lvl_projectile": 2.1,
         "move_speed": 1.25,
         "spirit": 1.4,
         "weapon_dps": 1.8
+      }
+    },
+    {
+      "id": "master_at_arms_sunder",
+      "name": "Master at Arms Sunder",
+      "ascendancy": "Master at Arms",
+      "main_skill": "Sunder",
+      "defense_profile": "life_armour",
+      "offense_profile": "hit_crit",
+      "weapon_categories": [
+        "weapon.twomace"
+      ],
+      "popularity_weight": 1.17,
+      "stat_weights": {
+        "all_attrs": 0.45,
+        "armour": 1.1,
+        "attack_speed": 1.35,
+        "chaos_res": 1.15,
+        "crit_chance": 1.25,
+        "crit_damage": 1.45,
+        "ele_res": 1.0,
+        "flat_attack_damage": 1.3,
+        "life": 1.35,
+        "lvl_melee": 2.0,
+        "move_speed": 1.25,
+        "phys_damage": 1.3,
+        "spirit": 1.4,
+        "weapon_dps": 1.8
+      }
+    },
+    {
+      "id": "titan_flameblast",
+      "name": "Titan Flameblast",
+      "ascendancy": "Titan",
+      "main_skill": "Flameblast",
+      "defense_profile": "ci_es",
+      "offense_profile": "ignite",
+      "weapon_categories": [
+        "weapon.wand",
+        "armour.focus"
+      ],
+      "popularity_weight": 1.16,
+      "stat_weights": {
+        "all_attrs": 0.45,
+        "cast_speed": 1.45,
+        "ele_res": 1.0,
+        "es": 1.65,
+        "fire_damage": 1.25,
+        "lvl_spell": 2.4,
+        "move_speed": 1.25,
+        "spell_damage": 1.3,
+        "spirit": 1.4
       }
     },
     {
@@ -282,7 +286,7 @@
         "weapon.onesword",
         "armour.shield"
       ],
-      "popularity_weight": 1.19,
+      "popularity_weight": 1.15,
       "stat_weights": {
         "all_attrs": 0.45,
         "armour": 1.1,
@@ -310,7 +314,7 @@
         "weapon.bow",
         "armour.quiver"
       ],
-      "popularity_weight": 1.18,
+      "popularity_weight": 1.15,
       "stat_weights": {
         "all_attrs": 0.45,
         "attack_speed": 1.35,
@@ -320,201 +324,6 @@
         "flat_attack_damage": 1.3,
         "lvl_projectile": 2.1,
         "move_speed": 1.25,
-        "spirit": 1.4,
-        "weapon_dps": 1.8
-      }
-    },
-    {
-      "id": "mid_game_deadeye_ice_shot",
-      "name": "Deadeye Ice Shot",
-      "ascendancy": "Deadeye",
-      "main_skill": "Ice Shot",
-      "defense_profile": "life_evasion",
-      "offense_profile": "hit_crit",
-      "weapon_categories": [
-        "weapon.bow",
-        "armour.quiver"
-      ],
-      "popularity_weight": 1.18,
-      "stat_weights": {
-        "all_attrs": 0.45,
-        "attack_speed": 1.35,
-        "chaos_res": 1.15,
-        "cold_damage": 1.25,
-        "crit_chance": 1.25,
-        "crit_damage": 1.45,
-        "ele_res": 1.0,
-        "evasion": 1.15,
-        "flat_attack_damage": 1.3,
-        "life": 1.35,
-        "lvl_projectile": 2.1,
-        "move_speed": 1.25,
-        "weapon_dps": 1.8
-      }
-    },
-    {
-      "id": "gemling_legionnaire_incendiary_shot",
-      "name": "Gemling Legionnaire Incendiary Shot",
-      "ascendancy": "Gemling Legionnaire",
-      "main_skill": "Incendiary Shot",
-      "defense_profile": "life_armour",
-      "offense_profile": "hit_crit",
-      "weapon_categories": [
-        "weapon.crossbow"
-      ],
-      "popularity_weight": 1.16,
-      "stat_weights": {
-        "all_attrs": 0.45,
-        "armour": 1.1,
-        "attack_speed": 1.35,
-        "chaos_res": 1.15,
-        "crit_chance": 1.25,
-        "crit_damage": 1.45,
-        "ele_res": 1.0,
-        "fire_damage": 1.25,
-        "flat_attack_damage": 1.3,
-        "life": 1.35,
-        "lvl_projectile": 2.1,
-        "move_speed": 1.25,
-        "spirit": 1.4,
-        "weapon_dps": 1.8
-      }
-    },
-    {
-      "id": "mid_game_gemling_legionnaire_incendiary_shot",
-      "name": "Gemling Legionnaire Incendiary Shot",
-      "ascendancy": "Gemling Legionnaire",
-      "main_skill": "Incendiary Shot",
-      "defense_profile": "life_evasion",
-      "offense_profile": "hit_crit",
-      "weapon_categories": [
-        "weapon.crossbow"
-      ],
-      "popularity_weight": 1.16,
-      "stat_weights": {
-        "all_attrs": 0.45,
-        "attack_speed": 1.35,
-        "chaos_res": 1.15,
-        "crit_chance": 1.25,
-        "crit_damage": 1.45,
-        "ele_res": 1.0,
-        "evasion": 1.15,
-        "fire_damage": 1.25,
-        "flat_attack_damage": 1.3,
-        "life": 1.35,
-        "lvl_projectile": 2.1,
-        "move_speed": 1.25,
-        "weapon_dps": 1.8
-      }
-    },
-    {
-      "id": "infernalist_flameblast",
-      "name": "Infernalist Flameblast",
-      "ascendancy": "Infernalist",
-      "main_skill": "Flameblast",
-      "defense_profile": "ci_evasion_es",
-      "offense_profile": "hit_crit",
-      "weapon_categories": [
-        "weapon.wand",
-        "armour.focus"
-      ],
-      "popularity_weight": 1.16,
-      "stat_weights": {
-        "all_attrs": 0.45,
-        "cast_speed": 1.45,
-        "crit_chance": 1.25,
-        "crit_damage": 1.45,
-        "ele_res": 1.0,
-        "es": 1.65,
-        "fire_damage": 1.25,
-        "lvl_spell": 2.4,
-        "mana": 1.15,
-        "mana_regen": 1.25,
-        "move_speed": 1.25,
-        "spell_damage": 1.3,
-        "spirit": 1.4
-      }
-    },
-    {
-      "id": "ssf_warbringer_maul",
-      "name": "Warbringer Maul",
-      "ascendancy": "Warbringer",
-      "main_skill": "Maul",
-      "defense_profile": "life_armour",
-      "offense_profile": "elemental_hit",
-      "weapon_categories": [
-        "weapon.talisman"
-      ],
-      "popularity_weight": 0.91,
-      "stat_weights": {
-        "all_attrs": 0.45,
-        "armour": 1.1,
-        "attack_speed": 1.35,
-        "chaos_res": 1.15,
-        "crit_chance": 1.25,
-        "crit_damage": 1.45,
-        "ele_res": 1.0,
-        "fire_damage": 1.25,
-        "flat_attack_damage": 1.3,
-        "life": 1.35,
-        "lvl_melee": 2.0,
-        "move_speed": 1.25,
-        "weapon_dps": 1.8
-      }
-    },
-    {
-      "id": "ritualist_shield_wall",
-      "name": "Ritualist Shield Wall",
-      "ascendancy": "Ritualist",
-      "main_skill": "Shield Wall",
-      "defense_profile": "life_armour",
-      "offense_profile": "hit_crit",
-      "weapon_categories": [
-        "weapon.onemace",
-        "armour.shield"
-      ],
-      "popularity_weight": 1.15,
-      "stat_weights": {
-        "all_attrs": 0.45,
-        "armour": 1.1,
-        "attack_speed": 1.35,
-        "chaos_res": 1.15,
-        "crit_chance": 1.25,
-        "crit_damage": 1.45,
-        "ele_res": 1.0,
-        "flat_attack_damage": 1.3,
-        "life": 1.35,
-        "lvl_melee": 2.0,
-        "move_speed": 1.25,
-        "phys_damage": 1.3,
-        "spirit": 1.4,
-        "weapon_dps": 1.8
-      }
-    },
-    {
-      "id": "master_at_arms_sunder",
-      "name": "Master at Arms Sunder",
-      "ascendancy": "Master at Arms",
-      "main_skill": "Sunder",
-      "defense_profile": "life_armour",
-      "offense_profile": "hit_crit",
-      "weapon_categories": [
-        "weapon.twomace"
-      ],
-      "popularity_weight": 1.15,
-      "stat_weights": {
-        "all_attrs": 0.45,
-        "armour": 1.1,
-        "attack_speed": 1.35,
-        "chaos_res": 1.15,
-        "crit_chance": 1.25,
-        "crit_damage": 1.45,
-        "ele_res": 1.0,
-        "flat_attack_damage": 1.3,
-        "life": 1.35,
-        "lvl_melee": 2.0,
-        "move_speed": 1.25,
-        "phys_damage": 1.3,
         "spirit": 1.4,
         "weapon_dps": 1.8
       }
@@ -549,56 +358,6 @@
       }
     },
     {
-      "id": "martial_artist_furious_slam",
-      "name": "Martial Artist Furious Slam",
-      "ascendancy": "Martial Artist",
-      "main_skill": "Furious Slam",
-      "defense_profile": "ci_evasion_es",
-      "offense_profile": "elemental_hit",
-      "weapon_categories": [
-        "weapon.talisman"
-      ],
-      "popularity_weight": 1.14,
-      "stat_weights": {
-        "all_attrs": 0.45,
-        "attack_speed": 1.35,
-        "ele_res": 1.0,
-        "es": 1.65,
-        "flat_attack_damage": 1.3,
-        "lightning_damage": 1.25,
-        "lvl_melee": 2.0,
-        "move_speed": 1.25,
-        "spirit": 1.4,
-        "weapon_dps": 1.8
-      }
-    },
-    {
-      "id": "ssf_martial_artist_furious_slam",
-      "name": "Martial Artist Furious Slam",
-      "ascendancy": "Martial Artist",
-      "main_skill": "Furious Slam",
-      "defense_profile": "ci_es",
-      "offense_profile": "hit_crit",
-      "weapon_categories": [
-        "weapon.talisman"
-      ],
-      "popularity_weight": 1.14,
-      "stat_weights": {
-        "all_attrs": 0.45,
-        "attack_speed": 1.35,
-        "crit_chance": 1.25,
-        "crit_damage": 1.45,
-        "ele_res": 1.0,
-        "es": 1.65,
-        "flat_attack_damage": 1.3,
-        "lvl_melee": 2.0,
-        "move_speed": 1.25,
-        "phys_damage": 1.3,
-        "spirit": 1.4,
-        "weapon_dps": 1.8
-      }
-    },
-    {
       "id": "gemling_legionnaire_armour_piercing_rounds",
       "name": "Gemling Legionnaire Armour Piercing Rounds",
       "ascendancy": "Gemling Legionnaire",
@@ -608,7 +367,7 @@
       "weapon_categories": [
         "weapon.crossbow"
       ],
-      "popularity_weight": 1.14,
+      "popularity_weight": 1.13,
       "stat_weights": {
         "all_attrs": 0.45,
         "attack_speed": 1.35,
@@ -627,40 +386,14 @@
       }
     },
     {
-      "id": "shaman_sunder",
-      "name": "Shaman Sunder",
-      "ascendancy": "Shaman",
-      "main_skill": "Sunder",
-      "defense_profile": "life_evasion",
-      "offense_profile": "elemental_hit",
-      "weapon_categories": [
-        "weapon.twomace"
-      ],
-      "popularity_weight": 1.14,
-      "stat_weights": {
-        "all_attrs": 0.45,
-        "attack_speed": 1.35,
-        "chaos_res": 1.15,
-        "ele_res": 1.0,
-        "evasion": 1.15,
-        "fire_damage": 1.25,
-        "flat_attack_damage": 1.3,
-        "life": 1.35,
-        "lvl_melee": 2.0,
-        "move_speed": 1.25,
-        "spirit": 1.4,
-        "weapon_dps": 1.8
-      }
-    },
-    {
-      "id": "master_at_arms_molten_crash",
-      "name": "Master at Arms Molten Crash",
-      "ascendancy": "Master at Arms",
-      "main_skill": "Molten Crash",
+      "id": "gemling_legionnaire_incendiary_shot",
+      "name": "Gemling Legionnaire Incendiary Shot",
+      "ascendancy": "Gemling Legionnaire",
+      "main_skill": "Incendiary Shot",
       "defense_profile": "life_armour",
       "offense_profile": "hit_crit",
       "weapon_categories": [
-        "weapon.talisman"
+        "weapon.crossbow"
       ],
       "popularity_weight": 1.13,
       "stat_weights": {
@@ -674,45 +407,18 @@
         "fire_damage": 1.25,
         "flat_attack_damage": 1.3,
         "life": 1.35,
-        "lvl_melee": 2.0,
+        "lvl_projectile": 2.1,
         "move_speed": 1.25,
         "spirit": 1.4,
         "weapon_dps": 1.8
       }
     },
     {
-      "id": "ritualist_armour_piercing_rounds",
-      "name": "Ritualist Armour Piercing Rounds",
-      "ascendancy": "Ritualist",
-      "main_skill": "Armour Piercing Rounds",
-      "defense_profile": "life_evasion",
-      "offense_profile": "elemental_hit",
-      "weapon_categories": [
-        "weapon.crossbow"
-      ],
-      "popularity_weight": 1.12,
-      "stat_weights": {
-        "all_attrs": 0.45,
-        "attack_speed": 1.35,
-        "chaos_res": 1.15,
-        "cold_damage": 1.25,
-        "crit_chance": 1.25,
-        "crit_damage": 1.45,
-        "ele_res": 1.0,
-        "evasion": 1.15,
-        "flat_attack_damage": 1.3,
-        "life": 1.35,
-        "lvl_projectile": 2.1,
-        "move_speed": 1.25,
-        "weapon_dps": 1.8
-      }
-    },
-    {
-      "id": "infernalist_comet",
-      "name": "Infernalist Comet",
-      "ascendancy": "Infernalist",
-      "main_skill": "Comet",
-      "defense_profile": "ci_es",
+      "id": "gemling_legionnaire_arc",
+      "name": "Gemling Legionnaire Arc",
+      "ascendancy": "Gemling Legionnaire",
+      "main_skill": "Arc",
+      "defense_profile": "es_hybrid",
       "offense_profile": "hit_crit",
       "weapon_categories": [
         "weapon.wand",
@@ -722,11 +428,13 @@
       "stat_weights": {
         "all_attrs": 0.45,
         "cast_speed": 1.45,
-        "cold_damage": 1.25,
+        "chaos_res": 1.15,
         "crit_chance": 1.25,
         "crit_damage": 1.45,
         "ele_res": 1.0,
-        "es": 1.65,
+        "es": 1.35,
+        "life": 1.0,
+        "lightning_damage": 1.25,
         "lvl_spell": 2.4,
         "mana": 1.15,
         "mana_regen": 1.25,
@@ -736,39 +444,12 @@
       }
     },
     {
-      "id": "assassin_blade_of_night",
-      "name": "Assassin Blade of Night",
-      "ascendancy": "Assassin",
-      "main_skill": "Blade of Night",
-      "defense_profile": "es_hybrid",
+      "id": "martial_artist_furious_slam",
+      "name": "Martial Artist Furious Slam",
+      "ascendancy": "Martial Artist",
+      "main_skill": "Furious Slam",
+      "defense_profile": "ci_evasion_es",
       "offense_profile": "elemental_hit",
-      "weapon_categories": [
-        "weapon.dagger"
-      ],
-      "popularity_weight": 1.11,
-      "stat_weights": {
-        "all_attrs": 0.45,
-        "attack_speed": 1.35,
-        "chaos_res": 1.15,
-        "cold_damage": 1.25,
-        "crit_chance": 1.25,
-        "crit_damage": 1.45,
-        "ele_res": 1.0,
-        "es": 1.35,
-        "flat_attack_damage": 1.3,
-        "life": 1.0,
-        "lvl_melee": 2.0,
-        "move_speed": 1.25,
-        "weapon_dps": 1.8
-      }
-    },
-    {
-      "id": "amazon_rend",
-      "name": "Amazon Rend",
-      "ascendancy": "Amazon",
-      "main_skill": "Rend",
-      "defense_profile": "life_evasion",
-      "offense_profile": "hit_crit",
       "weapon_categories": [
         "weapon.talisman"
       ],
@@ -776,16 +457,13 @@
       "stat_weights": {
         "all_attrs": 0.45,
         "attack_speed": 1.35,
-        "chaos_res": 1.15,
-        "crit_chance": 1.25,
-        "crit_damage": 1.45,
         "ele_res": 1.0,
-        "evasion": 1.15,
+        "es": 1.65,
         "flat_attack_damage": 1.3,
-        "life": 1.35,
+        "lightning_damage": 1.25,
         "lvl_melee": 2.0,
         "move_speed": 1.25,
-        "phys_damage": 1.3,
+        "spirit": 1.4,
         "weapon_dps": 1.8
       }
     },
@@ -816,28 +494,136 @@
       }
     },
     {
-      "id": "invoker_molten_crash",
-      "name": "Invoker Molten Crash",
-      "ascendancy": "Invoker",
-      "main_skill": "Molten Crash",
-      "defense_profile": "ci_es",
+      "id": "ritualist_armour_piercing_rounds",
+      "name": "Ritualist Armour Piercing Rounds",
+      "ascendancy": "Ritualist",
+      "main_skill": "Armour Piercing Rounds",
+      "defense_profile": "life_evasion",
       "offense_profile": "elemental_hit",
       "weapon_categories": [
-        "weapon.talisman"
+        "weapon.crossbow"
+      ],
+      "popularity_weight": 1.11,
+      "stat_weights": {
+        "all_attrs": 0.45,
+        "attack_speed": 1.35,
+        "chaos_res": 1.15,
+        "cold_damage": 1.25,
+        "crit_chance": 1.25,
+        "crit_damage": 1.45,
+        "ele_res": 1.0,
+        "evasion": 1.15,
+        "flat_attack_damage": 1.3,
+        "life": 1.35,
+        "lvl_projectile": 2.1,
+        "move_speed": 1.25,
+        "weapon_dps": 1.8
+      }
+    },
+    {
+      "id": "knight_shield_wall",
+      "name": "Knight Shield Wall",
+      "ascendancy": "Knight",
+      "main_skill": "Shield Wall",
+      "defense_profile": "life_armour",
+      "offense_profile": "hit_crit",
+      "weapon_categories": [
+        "weapon.onemace",
+        "armour.shield"
+      ],
+      "popularity_weight": 1.1,
+      "stat_weights": {
+        "all_attrs": 0.45,
+        "armour": 1.1,
+        "attack_speed": 1.35,
+        "chaos_res": 1.15,
+        "crit_chance": 1.25,
+        "crit_damage": 1.45,
+        "ele_res": 1.0,
+        "flat_attack_damage": 1.3,
+        "life": 1.35,
+        "lvl_melee": 2.0,
+        "move_speed": 1.25,
+        "phys_damage": 1.3,
+        "weapon_dps": 1.8
+      }
+    },
+    {
+      "id": "assassin_blade_of_night",
+      "name": "Assassin Blade of Night",
+      "ascendancy": "Assassin",
+      "main_skill": "Blade of Night",
+      "defense_profile": "es_hybrid",
+      "offense_profile": "elemental_hit",
+      "weapon_categories": [
+        "weapon.dagger"
       ],
       "popularity_weight": 1.1,
       "stat_weights": {
         "all_attrs": 0.45,
         "attack_speed": 1.35,
+        "chaos_res": 1.15,
+        "cold_damage": 1.25,
         "crit_chance": 1.25,
         "crit_damage": 1.45,
+        "ele_res": 1.0,
+        "es": 1.35,
+        "flat_attack_damage": 1.3,
+        "life": 1.0,
+        "lvl_melee": 2.0,
+        "move_speed": 1.25,
+        "weapon_dps": 1.8
+      }
+    },
+    {
+      "id": "martial_artist_ice_shot",
+      "name": "Martial Artist Ice Shot",
+      "ascendancy": "Martial Artist",
+      "main_skill": "Ice Shot",
+      "defense_profile": "ci_evasion_es",
+      "offense_profile": "elemental_hit",
+      "weapon_categories": [
+        "weapon.bow",
+        "armour.quiver"
+      ],
+      "popularity_weight": 1.1,
+      "stat_weights": {
+        "all_attrs": 0.45,
+        "attack_speed": 1.35,
         "ele_res": 1.0,
         "es": 1.65,
         "fire_damage": 1.25,
         "flat_attack_damage": 1.3,
-        "lvl_melee": 2.0,
+        "lvl_projectile": 2.1,
         "move_speed": 1.25,
         "spirit": 1.4,
+        "weapon_dps": 1.8
+      }
+    },
+    {
+      "id": "titan_furious_slam",
+      "name": "Titan Furious Slam",
+      "ascendancy": "Titan",
+      "main_skill": "Furious Slam",
+      "defense_profile": "life_armour",
+      "offense_profile": "elemental_hit",
+      "weapon_categories": [
+        "weapon.talisman"
+      ],
+      "popularity_weight": 1.09,
+      "stat_weights": {
+        "all_attrs": 0.45,
+        "armour": 1.1,
+        "attack_speed": 1.35,
+        "chaos_res": 1.15,
+        "crit_chance": 1.25,
+        "crit_damage": 1.45,
+        "ele_res": 1.0,
+        "flat_attack_damage": 1.3,
+        "life": 1.35,
+        "lightning_damage": 1.25,
+        "lvl_melee": 2.0,
+        "move_speed": 1.25,
         "weapon_dps": 1.8
       }
     },
@@ -851,7 +637,7 @@
       "weapon_categories": [
         "weapon.dagger"
       ],
-      "popularity_weight": 1.1,
+      "popularity_weight": 1.08,
       "stat_weights": {
         "all_attrs": 0.45,
         "attack_speed": 1.35,
@@ -869,9 +655,61 @@
       }
     },
     {
-      "id": "gemling_legionnaire_skeletal_frost_mage",
-      "name": "Gemling Legionnaire Skeletal Frost Mage",
-      "ascendancy": "Gemling Legionnaire",
+      "id": "lich_oil_barrage",
+      "name": "Lich Oil Barrage",
+      "ascendancy": "Lich",
+      "main_skill": "Oil Barrage",
+      "defense_profile": "es_hybrid",
+      "offense_profile": "elemental_hit",
+      "weapon_categories": [
+        "weapon.talisman"
+      ],
+      "popularity_weight": 1.08,
+      "stat_weights": {
+        "all_attrs": 0.45,
+        "attack_speed": 1.35,
+        "chaos_res": 1.15,
+        "cold_damage": 1.25,
+        "crit_chance": 1.25,
+        "crit_damage": 1.45,
+        "ele_res": 1.0,
+        "es": 1.35,
+        "flat_attack_damage": 1.3,
+        "life": 1.0,
+        "lvl_melee": 2.0,
+        "move_speed": 1.25,
+        "spirit": 1.4,
+        "weapon_dps": 1.8
+      }
+    },
+    {
+      "id": "lich_summon_spectre",
+      "name": "Lich Summon Spectre",
+      "ascendancy": "Lich",
+      "main_skill": "Summon Spectre",
+      "defense_profile": "es_hybrid",
+      "offense_profile": "minion_spirit",
+      "weapon_categories": [
+        "weapon.sceptre",
+        "armour.shield"
+      ],
+      "popularity_weight": 1.07,
+      "stat_weights": {
+        "all_attrs": 0.45,
+        "chaos_res": 1.15,
+        "ele_res": 1.0,
+        "es": 1.35,
+        "life": 1.0,
+        "lvl_minion": 2.6,
+        "minion_damage": 1.5,
+        "move_speed": 1.25,
+        "spirit": 1.9
+      }
+    },
+    {
+      "id": "lich_skeletal_frost_mage",
+      "name": "Lich Skeletal Frost Mage",
+      "ascendancy": "Lich",
       "main_skill": "Skeletal Frost Mage",
       "defense_profile": "es_hybrid",
       "offense_profile": "minion_spirit",
@@ -879,7 +717,7 @@
         "weapon.sceptre",
         "armour.shield"
       ],
-      "popularity_weight": 1.1,
+      "popularity_weight": 1.06,
       "stat_weights": {
         "all_attrs": 0.45,
         "chaos_res": 1.15,
@@ -894,28 +732,31 @@
       }
     },
     {
-      "id": "ssf_lich_skeletal_frost_mage",
-      "name": "Lich Skeletal Frost Mage",
-      "ascendancy": "Lich",
-      "main_skill": "Skeletal Frost Mage",
-      "defense_profile": "evasion_es",
-      "offense_profile": "minion_spirit",
+      "id": "gemling_legionnaire_fragmentation_rounds",
+      "name": "Gemling Legionnaire Fragmentation Rounds",
+      "ascendancy": "Gemling Legionnaire",
+      "main_skill": "Fragmentation Rounds",
+      "defense_profile": "life_armour",
+      "offense_profile": "elemental_hit",
       "weapon_categories": [
-        "weapon.sceptre",
-        "armour.shield"
+        "weapon.crossbow"
       ],
-      "popularity_weight": 1.09,
+      "popularity_weight": 1.06,
       "stat_weights": {
         "all_attrs": 0.45,
+        "armour": 1.1,
+        "attack_speed": 1.35,
         "chaos_res": 1.15,
         "cold_damage": 1.25,
+        "crit_chance": 1.25,
+        "crit_damage": 1.45,
         "ele_res": 1.0,
-        "es": 1.35,
-        "life": 1.0,
-        "lvl_minion": 2.6,
-        "minion_damage": 1.5,
+        "flat_attack_damage": 1.3,
+        "life": 1.35,
+        "lvl_projectile": 2.1,
         "move_speed": 1.25,
-        "spirit": 1.9
+        "spirit": 1.4,
+        "weapon_dps": 1.8
       }
     },
     {
@@ -929,7 +770,7 @@
         "weapon.bow",
         "armour.quiver"
       ],
-      "popularity_weight": 1.09,
+      "popularity_weight": 1.06,
       "stat_weights": {
         "all_attrs": 0.45,
         "attack_speed": 1.35,
@@ -946,33 +787,193 @@
       }
     },
     {
-      "id": "abyssal_lich_arc",
-      "name": "Abyssal Lich Arc",
-      "ascendancy": "Abyssal Lich",
-      "main_skill": "Arc",
-      "defense_profile": "es_hybrid",
+      "id": "ritualist_plasma_blast",
+      "name": "Ritualist Plasma Blast",
+      "ascendancy": "Ritualist",
+      "main_skill": "Plasma Blast",
+      "defense_profile": "life_evasion",
       "offense_profile": "hit_crit",
       "weapon_categories": [
-        "weapon.wand",
-        "armour.focus"
+        "weapon.crossbow"
       ],
-      "popularity_weight": 1.09,
+      "popularity_weight": 1.04,
       "stat_weights": {
         "all_attrs": 0.45,
-        "cast_speed": 1.45,
+        "attack_speed": 1.35,
+        "chaos_res": 1.15,
+        "crit_chance": 1.25,
+        "crit_damage": 1.45,
+        "ele_res": 1.0,
+        "evasion": 1.15,
+        "flat_attack_damage": 1.3,
+        "life": 1.35,
+        "lightning_damage": 1.25,
+        "lvl_projectile": 2.1,
+        "move_speed": 1.25,
+        "spirit": 1.4,
+        "weapon_dps": 1.8
+      }
+    },
+    {
+      "id": "invoker_storm_wave",
+      "name": "Invoker Storm Wave",
+      "ascendancy": "Invoker",
+      "main_skill": "Storm Wave",
+      "defense_profile": "ci_es",
+      "offense_profile": "hit_crit",
+      "weapon_categories": [
+        "weapon.warstaff"
+      ],
+      "popularity_weight": 1.04,
+      "stat_weights": {
+        "all_attrs": 0.45,
+        "attack_speed": 1.35,
+        "crit_chance": 1.25,
+        "crit_damage": 1.45,
+        "ele_res": 1.0,
+        "es": 1.65,
+        "flat_attack_damage": 1.3,
+        "lightning_damage": 1.25,
+        "lvl_melee": 2.0,
+        "move_speed": 1.25,
+        "spirit": 1.4,
+        "weapon_dps": 1.8
+      }
+    },
+    {
+      "id": "shaman_sunder",
+      "name": "Shaman Sunder",
+      "ascendancy": "Shaman",
+      "main_skill": "Sunder",
+      "defense_profile": "life_evasion",
+      "offense_profile": "elemental_hit",
+      "weapon_categories": [
+        "weapon.twomace"
+      ],
+      "popularity_weight": 1.04,
+      "stat_weights": {
+        "all_attrs": 0.45,
+        "attack_speed": 1.35,
+        "chaos_res": 1.15,
+        "ele_res": 1.0,
+        "evasion": 1.15,
+        "fire_damage": 1.25,
+        "flat_attack_damage": 1.3,
+        "life": 1.35,
+        "lvl_melee": 2.0,
+        "move_speed": 1.25,
+        "spirit": 1.4,
+        "weapon_dps": 1.8
+      }
+    },
+    {
+      "id": "ritualist_rolling_magma",
+      "name": "Ritualist Rolling Magma",
+      "ascendancy": "Ritualist",
+      "main_skill": "Rolling Magma",
+      "defense_profile": "life_armour",
+      "offense_profile": "hit_crit",
+      "weapon_categories": [
+        "weapon.talisman"
+      ],
+      "popularity_weight": 1.04,
+      "stat_weights": {
+        "all_attrs": 0.45,
+        "armour": 1.1,
+        "attack_speed": 1.35,
+        "chaos_res": 1.15,
+        "crit_chance": 1.25,
+        "crit_damage": 1.45,
+        "ele_res": 1.0,
+        "fire_damage": 1.25,
+        "flat_attack_damage": 1.3,
+        "life": 1.35,
+        "lvl_melee": 2.0,
+        "move_speed": 1.25,
+        "spirit": 1.4,
+        "weapon_dps": 1.8
+      }
+    },
+    {
+      "id": "assassin_viper_strike",
+      "name": "Assassin Viper Strike",
+      "ascendancy": "Assassin",
+      "main_skill": "Viper Strike",
+      "defense_profile": "ci_evasion_es",
+      "offense_profile": "elemental_hit",
+      "weapon_categories": [
+        "weapon.dagger"
+      ],
+      "popularity_weight": 1.03,
+      "stat_weights": {
+        "all_attrs": 0.45,
+        "attack_speed": 1.35,
+        "chaos_damage": 1.4,
+        "crit_chance": 1.25,
+        "crit_damage": 1.45,
+        "ele_res": 1.0,
+        "es": 1.65,
+        "flat_attack_damage": 1.3,
+        "lvl_melee": 2.0,
+        "move_speed": 1.25,
+        "spirit": 1.4,
+        "weapon_dps": 1.8
+      }
+    },
+    {
+      "id": "ritualist_oil_barrage",
+      "name": "Ritualist Oil Barrage",
+      "ascendancy": "Ritualist",
+      "main_skill": "Oil Barrage",
+      "defense_profile": "evasion_es",
+      "offense_profile": "elemental_hit",
+      "weapon_categories": [
+        "weapon.talisman"
+      ],
+      "popularity_weight": 1.03,
+      "stat_weights": {
+        "all_attrs": 0.45,
+        "attack_speed": 1.35,
+        "chaos_res": 1.15,
+        "cold_damage": 1.25,
+        "crit_chance": 1.25,
+        "crit_damage": 1.45,
+        "ele_res": 1.0,
+        "es": 1.35,
+        "flat_attack_damage": 1.3,
+        "life": 1.0,
+        "lvl_melee": 2.0,
+        "move_speed": 1.25,
+        "spirit": 1.4,
+        "weapon_dps": 1.8
+      }
+    },
+    {
+      "id": "assassin_shattering_palm",
+      "name": "Assassin Shattering Palm",
+      "ascendancy": "Assassin",
+      "main_skill": "Shattering Palm",
+      "defense_profile": "es_hybrid",
+      "offense_profile": "elemental_hit",
+      "weapon_categories": [
+        "weapon.warstaff"
+      ],
+      "popularity_weight": 1.02,
+      "stat_weights": {
+        "all_attrs": 0.45,
+        "attack_speed": 1.35,
         "chaos_res": 1.15,
         "crit_chance": 1.25,
         "crit_damage": 1.45,
         "ele_res": 1.0,
         "es": 1.35,
+        "fire_damage": 1.25,
+        "flat_attack_damage": 1.3,
         "life": 1.0,
-        "lightning_damage": 1.25,
-        "lvl_spell": 2.4,
-        "mana": 1.15,
-        "mana_regen": 1.25,
+        "lvl_melee": 2.0,
         "move_speed": 1.25,
-        "spell_damage": 1.3,
-        "spirit": 1.4
+        "spirit": 1.4,
+        "weapon_dps": 1.8
       }
     }
   ],
@@ -986,7 +987,7 @@
         "Master at Arms Furious Slam",
         "Acolyte of Chayula Armour Piercing Rounds",
         "Amazon Furious Slam",
-        "Infiltrator Molten Crash"
+        "Gemling Legionnaire Shield Wall"
       ]
     },
     {
@@ -996,9 +997,9 @@
       "builds": [
         "Deadeye Ice Shot",
         "Infernalist Flameblast",
-        "Martial Artist Incinerate",
-        "Chronomancer Summon Spectre",
-        "Acolyte of Chayula Ice Shot"
+        "Acolyte of Chayula Ice Shot",
+        "Lich Oil Barrage",
+        "Acolyte of Chayula Flameblast"
       ]
     },
     {
@@ -1006,11 +1007,11 @@
       "slot": "Unique Jewel",
       "est_divines": 25.0,
       "builds": [
-        "Abyssal Lich Summon Spectre",
-        "Shaman Summon Spectre",
         "Deadeye Lightning Arrow",
-        "Disciple of Varashta Summon Spectre",
-        "Chronomancer Summon Spectre"
+        "Knight Shield Wall",
+        "Assassin Blade of Night",
+        "Lich Skeletal Frost Mage",
+        "Infernalist Skeletal Frost Mage"
       ]
     },
     {
@@ -1019,10 +1020,10 @@
       "est_divines": 18.0,
       "builds": [
         "Acolyte of Chayula Rapid Shot",
-        "Ritualist Ice Shot",
         "Master at Arms Ice Shot",
-        "Assassin Maul",
-        "Ritualist Rolling Magma"
+        "Gemling Legionnaire Fragmentation Rounds",
+        "Ritualist Rolling Magma",
+        "Pathfinder Galvanic Rounds"
       ]
     },
     {
@@ -1031,10 +1032,22 @@
       "est_divines": 14.0,
       "builds": [
         "Titan Rapid Shot",
-        "Infernalist Incinerate",
         "Amazon Galvanic Rounds",
-        "Infernalist Galvanic Rounds",
-        "Ritualist Galvanic Rounds"
+        "Ritualist Galvanic Rounds",
+        "Gemling Legionnaire Incendiary Shot",
+        "Gemling Legionnaire Arc"
+      ]
+    },
+    {
+      "name": "Constricting Command",
+      "slot": "Helmet",
+      "est_divines": 12.0,
+      "builds": [
+        "Invoker Shield Wall",
+        "Titan Shield Wall",
+        "Witchhunter Eviscerate",
+        "Pathfinder Ice Shards",
+        "Blood Mage Shield Wall"
       ]
     },
     {
@@ -1042,11 +1055,47 @@
       "slot": "Ring 1",
       "est_divines": 8.0,
       "builds": [
-        "Abyssal Lich Incinerate",
         "Lich Incinerate",
-        "Infernalist Incinerate",
+        "Abyssal Lich Incinerate",
         "Chronomancer Flameblast",
-        "Lich Summon Spectre"
+        "Ritualist Galvanic Rounds",
+        "Lich Flameblast"
+      ]
+    },
+    {
+      "name": "Hyrri's Ire",
+      "slot": "Body Armour",
+      "est_divines": 6.0,
+      "builds": [
+        "Amazon Rapid Shot",
+        "Shaman Rapid Shot",
+        "Acolyte of Chayula Rapid Shot",
+        "Master at Arms Sunder",
+        "Deadeye Ice Shot"
+      ]
+    },
+    {
+      "name": "Ryslatha's Coil",
+      "slot": "Belt",
+      "est_divines": 5.0,
+      "builds": [
+        "Master at Arms Eviscerate",
+        "Amazon Shield Wall",
+        "Titan Furious Slam",
+        "Smith of Kitava Shield Wall",
+        "Chronomancer Shield Wall"
+      ]
+    },
+    {
+      "name": "Leopold's Applause",
+      "slot": "Gloves",
+      "est_divines": 5.0,
+      "builds": [
+        "Titan Flameblast",
+        "Gemling Legionnaire Arc",
+        "Abyssal Lich Arc",
+        "Oracle Arc",
+        "Invoker Storm Wave"
       ]
     },
     {
@@ -1062,27 +1111,15 @@
       ]
     },
     {
-      "name": "Veilpiercer",
-      "slot": "Ring 2",
-      "est_divines": 3.0,
-      "builds": [
-        "Abyssal Lich Incinerate",
-        "Titan Rapid Shot",
-        "Master at Arms Galvanic Rounds",
-        "Infernalist Incinerate",
-        "Gemling Legionnaire Rapid Shot"
-      ]
-    },
-    {
       "name": "Crown of the Victor",
       "slot": "Helmet",
       "est_divines": 3.0,
       "builds": [
-        "Abyssal Lich Incinerate",
         "Shaman Flameblast",
+        "Abyssal Lich Incinerate",
         "Acolyte of Chayula Incinerate",
-        "Shaman Incinerate",
-        "Invoker Incinerate"
+        "Invoker Incinerate",
+        "Shaman Incinerate"
       ]
     },
     {
@@ -1092,9 +1129,9 @@
       "builds": [
         "Master at Arms Eviscerate",
         "Knight Eviscerate",
-        "Acolyte of Chayula Eviscerate",
-        "Master at Arms Molten Crash",
-        "Infernalist Shield Wall"
+        "Master at Arms Cyclone",
+        "Knight Shield Wall",
+        "Acolyte of Chayula Eviscerate"
       ]
     },
     {
@@ -1103,22 +1140,34 @@
       "est_divines": 3.0,
       "builds": [
         "Master at Arms Eviscerate",
-        "Master at Arms Galvanic Rounds",
-        "Deadeye Galvanic Rounds",
         "Knight Eviscerate",
-        "Acolyte of Chayula Eviscerate"
+        "Master at Arms Cyclone",
+        "Knight Shield Wall",
+        "Assassin Blade of Night"
       ]
     },
     {
-      "name": "Prism Guardian",
+      "name": "Asphyxia's Wrath",
       "slot": "Weapon 2",
       "est_divines": 3.0,
       "builds": [
-        "Lich Summon Spectre",
-        "Abyssal Lich Summon Spectre",
-        "Gemling Legionnaire Skeletal Frost Mage",
-        "Lich Skeletal Frost Mage",
-        "Infernalist Skeletal Frost Mage"
+        "Deadeye Ice Shot",
+        "Acolyte of Chayula Ice Shot",
+        "Martial Artist Ice Shot",
+        "Master at Arms Ice Shot",
+        "Witchhunter Ice Shot"
+      ]
+    },
+    {
+      "name": "Abyssus",
+      "slot": "Helmet",
+      "est_divines": 3.0,
+      "builds": [
+        "Assassin Blade of Night",
+        "Amazon Furious Slam",
+        "Shaman Dark Effigy",
+        "Blood Mage Exsanguinate",
+        "Shaman Wave of Frost"
       ]
     },
     {
@@ -1126,11 +1175,35 @@
       "slot": "Helmet",
       "est_divines": 3.0,
       "builds": [
-        "Infernalist Shield Wall",
-        "Pathfinder Rapid Shot",
         "Tactician Galvanic Rounds",
         "Assassin Shield Wall",
-        "Invoker Shield Wall"
+        "Stormweaver Shield Wall",
+        "Witchhunter Shield Wall",
+        "Pathfinder Rapid Shot"
+      ]
+    },
+    {
+      "name": "Prism Guardian",
+      "slot": "Weapon 2",
+      "est_divines": 3.0,
+      "builds": [
+        "Lich Skeletal Frost Mage",
+        "Gemling Legionnaire Skeletal Frost Mage",
+        "Infernalist Skeletal Frost Mage",
+        "Shaman Skeletal Frost Mage",
+        "Oracle Skeletal Frost Mage"
+      ]
+    },
+    {
+      "name": "Snakebite",
+      "slot": "Gloves",
+      "est_divines": 3.0,
+      "builds": [
+        "Deadeye Poisonburst Arrow",
+        "Tactician Poisonburst Arrow",
+        "Master at Arms Poisonburst Arrow",
+        "Lich Dark Effigy",
+        "Assassin Dark Effigy"
       ]
     },
     {
@@ -1139,22 +1212,70 @@
       "est_divines": 3.0,
       "builds": [
         "Infernalist Comet",
-        "Titan Arc",
-        "Shaman Comet",
         "Shaman Arc",
-        "Disciple of Varashta Galvanic Rounds"
+        "Shaman Comet",
+        "Chronomancer Ice Nova",
+        "Titan Arc"
+      ]
+    },
+    {
+      "name": "Maligaro's Virtuosity",
+      "slot": "Gloves",
+      "est_divines": 3.0,
+      "builds": [
+        "Oracle Rapid Shot",
+        "Abyssal Lich Poisonburst Arrow",
+        "Master at Arms Wing Blast",
+        "Master at Arms Viper Strike",
+        "Knight Poisonburst Arrow"
+      ]
+    },
+    {
+      "name": "Scold's Bridle",
+      "slot": "Helmet",
+      "est_divines": 3.0,
+      "builds": [
+        "Stormweaver Arc",
+        "Stormweaver Comet",
+        "Infiltrator Flameblast",
+        "Infernalist Ember Fusillade",
+        "Chronomancer Ember Fusillade"
+      ]
+    },
+    {
+      "name": "Doedre's Tenure",
+      "slot": "Gloves",
+      "est_divines": 3.0,
+      "builds": [
+        "Stormweaver Comet",
+        "Lich Despair",
+        "Infernalist Despair",
+        "Invoker Comet",
+        "Lich Essence Drain"
+      ]
+    },
+    {
+      "name": "Heatshiver",
+      "slot": "Helmet",
+      "est_divines": 2.5,
+      "builds": [
+        "Master at Arms Ice Shot",
+        "Assassin Ice Shot",
+        "Master at Arms Fragmentation Rounds",
+        "Tactician Ice Shot",
+        "Chronomancer Ice Shot"
       ]
     },
     {
       "name": "Evergrasping Ring",
-      "slot": "Ring 2",
+      "slot": "Ring 1",
       "est_divines": 2.0,
       "builds": [
         "Lich Summon Spectre",
-        "Abyssal Lich Summon Spectre",
-        "Shaman Summon Spectre",
-        "Disciple of Varashta Summon Spectre",
-        "Chronomancer Summon Spectre"
+        "Infernalist Ravenous Swarm",
+        "Spirit Walker Wild Protector",
+        "Lich Skeletal Reaver",
+        "Shaman Skeletal Arsonist"
       ]
     },
     {
@@ -1162,23 +1283,23 @@
       "slot": "Boots",
       "est_divines": 1.5,
       "builds": [
-        "Lich Summon Spectre",
-        "Shaman Summon Spectre",
-        "Disciple of Varashta Summon Spectre",
-        "Infiltrator Summon Spectre",
-        "Blood Mage Summon Spectre"
+        "Lich Skeletal Frost Mage",
+        "Infernalist Skeletal Frost Mage",
+        "Shaman Skeletal Frost Mage",
+        "Assassin Skeletal Frost Mage",
+        "Shaman Skeletal Storm Mage"
       ]
     },
     {
-      "name": "Twisted Empyrean",
-      "slot": "Weapon 1",
-      "est_divines": 1.0,
+      "name": "Painter's Servant",
+      "slot": "Gloves",
+      "est_divines": 1.1,
       "builds": [
-        "Shaman Sunder",
-        "Titan Perfect Strike",
-        "Smith of Kitava Perfect Strike",
-        "Warbringer Sunder",
-        "Smith of Kitava Earthquake"
+        "Ritualist Rapid Shot",
+        "Amazon Galvanic Rounds",
+        "Lich Rapid Shot",
+        "Ritualist Armour Piercing Rounds",
+        "Lich Oil Barrage"
       ]
     },
     {
@@ -1189,20 +1310,8 @@
         "Amazon Rapid Shot",
         "Shaman Rapid Shot",
         "Tactician Ice Shot",
-        "Deadeye Glacial Lance",
-        "Warbringer Glacial Lance"
-      ]
-    },
-    {
-      "name": "Blackflame",
-      "slot": "Ring 2",
-      "est_divines": 0.3,
-      "builds": [
-        "Gemling Legionnaire Incendiary Shot",
-        "Martial Artist Incinerate",
-        "Gemling Legionnaire Flameblast",
-        "Chronomancer Incinerate",
-        "Oracle Incinerate"
+        "Chronomancer Ice Shot",
+        "Tactician Electrocuting Arrow"
       ]
     },
     {
@@ -1211,58 +1320,10 @@
       "est_divines": 0.3,
       "builds": [
         "Master at Arms Sunder",
+        "Master at Arms Cyclone",
         "Assassin Blade of Night",
         "Titan Sunder",
-        "Master at Arms Cyclone",
-        "Tactician Glacial Lance"
-      ]
-    },
-    {
-      "name": "Leopold's Applause",
-      "slot": "Gloves",
-      "est_divines": 0.2,
-      "builds": [
-        "Deadeye Galvanic Rounds",
-        "Titan Flameblast",
-        "Acolyte of Chayula Galvanic Rounds",
-        "Spirit Walker Galvanic Rounds",
-        "Abyssal Lich Arc"
-      ]
-    },
-    {
-      "name": "Ryslatha's Coil",
-      "slot": "Belt",
-      "est_divines": 0.1,
-      "builds": [
-        "Master at Arms Eviscerate",
-        "Ritualist Eviscerate",
-        "Amazon Shield Wall",
-        "Chronomancer Shield Wall",
-        "Titan Furious Slam"
-      ]
-    },
-    {
-      "name": "Maligaro's Virtuosity",
-      "slot": "Gloves",
-      "est_divines": 0.1,
-      "builds": [
-        "Gemling Legionnaire Incendiary Shot",
-        "Tactician Rapid Shot",
-        "Abyssal Lich Wind Blast",
-        "Abyssal Lich Poisonburst Arrow",
-        "Master at Arms Viper Strike"
-      ]
-    },
-    {
-      "name": "Constricting Command",
-      "slot": "Helmet",
-      "est_divines": 0.1,
-      "builds": [
-        "Ritualist Maul",
-        "Witchhunter Eviscerate",
-        "Invoker Shield Wall",
-        "Shaman Maul",
-        "Pathfinder Ice Shards"
+        "Witchhunter Sunder"
       ]
     },
     {
@@ -1272,153 +1333,21 @@
       "builds": [
         "Martial Artist Furious Slam",
         "Assassin Eviscerate",
-        "Invoker Shred",
-        "Stormweaver Maul",
-        "Blood Mage Maul"
+        "Chronomancer Oil Barrage",
+        "Martial Artist Shattering Palm",
+        "Blood Mage Falling Thunder"
       ]
     },
     {
-      "name": "Coward's Legacy",
-      "slot": "Belt",
-      "est_divines": 0.1,
-      "builds": [
-        "Martial Artist Rampage",
-        "Assassin Rapid Shot",
-        "Acolyte of Chayula Maul",
-        "Spirit Walker Maul",
-        "Lich Maul"
-      ]
-    },
-    {
-      "name": "Sunsplinter",
-      "slot": "Weapon 2",
-      "est_divines": 0.1,
-      "builds": [
-        "Ritualist Lightning Spear",
-        "Gemling Legionnaire Skeletal Arsonist",
-        "Tactician Skeletal Arsonist",
-        "Pathfinder Skeletal Sniper",
-        "Witchhunter Skeletal Frost Mage"
-      ]
-    },
-    {
-      "name": "Painter's Servant",
-      "slot": "Gloves",
+      "name": "Veilpiercer",
+      "slot": "Ring 2",
       "est_divines": 0.0,
       "builds": [
-        "Ritualist Rapid Shot",
-        "Amazon Galvanic Rounds",
-        "Lich Rapid Shot",
-        "Shaman Sunder",
-        "Ritualist Armour Piercing Rounds"
-      ]
-    },
-    {
-      "name": "Hyrri's Ire",
-      "slot": "Body Armour",
-      "est_divines": 0.0,
-      "builds": [
-        "Amazon Rapid Shot",
-        "Acolyte of Chayula Rapid Shot",
-        "Shaman Rapid Shot",
-        "Knight Eviscerate",
-        "Deadeye Ice Shot"
-      ]
-    },
-    {
-      "name": "Atziri's Step",
-      "slot": "Boots",
-      "est_divines": 0.0,
-      "builds": [
-        "Acolyte of Chayula Rapid Shot",
-        "Invoker Rapid Shot",
-        "Ritualist Plasma Blast",
-        "Acolyte of Chayula Blade Vortex",
-        "Witchhunter Storm Wave"
-      ]
-    },
-    {
-      "name": "Asphyxia's Wrath",
-      "slot": "Weapon 2",
-      "est_divines": 0.0,
-      "builds": [
-        "Deadeye Ice Shot",
-        "Acolyte of Chayula Ice Shot",
-        "Martial Artist Ice Shot",
-        "Master at Arms Ice Shot",
-        "Witchhunter Ice Shot"
-      ]
-    },
-    {
-      "name": "Heatshiver",
-      "slot": "Helmet",
-      "est_divines": 0.0,
-      "builds": [
-        "Deadeye Ice Shot",
-        "Ritualist Ice Shot",
-        "Master at Arms Ice Shot",
-        "Ritualist Glacial Lance",
-        "Assassin Ice Shot"
-      ]
-    },
-    {
-      "name": "Duskblight",
-      "slot": "Boots",
-      "est_divines": 0.0,
-      "builds": [
-        "Ritualist Maul",
-        "Master at Arms Molten Crash",
-        "Amazon Maul",
-        "Shaman Maul",
-        "Warbringer Furious Slam"
-      ]
-    },
-    {
-      "name": "Ming's Heart",
-      "slot": "Ring 1",
-      "est_divines": 0.0,
-      "builds": [
-        "Ritualist Poisonburst Arrow",
-        "Lich Dark Effigy",
-        "Assassin Dark Effigy",
-        "Amazon Dark Effigy",
-        "Blood Mage Elemental Weakness"
-      ]
-    },
-    {
-      "name": "Enfolding Dawn",
-      "slot": "Body Armour",
-      "est_divines": 0.0,
-      "builds": [
-        "Shaman Skeletal Frost Mage",
-        "Invoker Skeletal Frost Mage",
-        "Chronomancer Skeletal Frost Mage",
-        "Chronomancer Skeletal Storm Mage",
-        "Shaman Skeletal Brute"
-      ]
-    },
-    {
-      "name": "Scold's Bridle",
-      "slot": "Helmet",
-      "est_divines": 0.0,
-      "builds": [
-        "Gemling Legionnaire Flameblast",
-        "Stormweaver Arc",
-        "Stormweaver Comet",
-        "Infiltrator Flameblast",
-        "Infernalist Ember Fusillade"
-      ]
-    },
-    {
-      "name": "Snakebite",
-      "slot": "Gloves",
-      "est_divines": 0.0,
-      "builds": [
-        "Deadeye Poisonburst Arrow",
-        "Tactician Poisonburst Arrow",
-        "Lich Dark Effigy",
-        "Master at Arms Poisonburst Arrow",
-        "Assassin Dark Effigy"
+        "Abyssal Lich Incinerate",
+        "Titan Rapid Shot",
+        "Gemling Legionnaire Incendiary Shot",
+        "Infernalist Incinerate",
+        "Spirit Walker Galvanic Rounds"
       ]
     },
     {
@@ -1429,85 +1358,41 @@
         "Tactician Poisonburst Arrow",
         "Master at Arms Poisonburst Arrow",
         "Infiltrator Gas Arrow",
-        "Tactician Electrocuting Arrow",
-        "Infiltrator Lightning Rod"
+        "Infiltrator Lightning Rod",
+        "Tactician Electrocuting Arrow"
       ]
     },
     {
-      "name": "Doedre's Tenure",
-      "slot": "Gloves",
-      "est_divines": 0.0,
+      "name": "Sunsplinter",
+      "slot": "Weapon 2",
+      "est_divines": 3.0,
       "builds": [
-        "Stormweaver Comet",
-        "Infernalist Despair",
-        "Lich Despair",
-        "Invoker Comet",
-        "Acolyte of Chayula Comet"
+        "Acolyte of Chayula Ethereal Knives",
+        "Invoker Thunderous Leap",
+        "Witchhunter Skeletal Frost Mage",
+        "Oracle Skeletal Arsonist"
       ]
     },
     {
-      "name": "Trenchtimbre",
-      "slot": "Weapon 1",
-      "est_divines": 0.0,
+      "name": "Enfolding Dawn",
+      "slot": "Body Armour",
+      "est_divines": 0.1,
       "builds": [
         "Lich Summon Spectre",
-        "Disciple of Varashta Summon Spectre",
-        "Blood Mage Summon Spectre",
-        "Infernalist Ravenous Swarm"
+        "Shaman Skeletal Frost Mage",
+        "Shaman Skeletal Brute",
+        "Abyssal Lich Skeletal Storm Mage"
       ]
     },
     {
-      "name": "Darkray Vectors",
+      "name": "Atziri's Step",
       "slot": "Boots",
       "est_divines": 0.0,
       "builds": [
-        "Knight Eviscerate",
-        "Acolyte of Chayula Eviscerate",
-        "Ritualist Eviscerate",
-        "Witchhunter Eviscerate"
-      ]
-    },
-    {
-      "name": "Hinekora's Sight",
-      "slot": "Amulet",
-      "est_divines": 0.0,
-      "builds": [
-        "Ritualist Armour Piercing Rounds",
-        "Witchhunter Eviscerate",
-        "Witchhunter Rapid Shot",
-        "Smith of Kitava Flash Grenade"
-      ]
-    },
-    {
-      "name": "Abyssus",
-      "slot": "Helmet",
-      "est_divines": 0.0,
-      "builds": [
-        "Assassin Blade of Night",
-        "Amazon Furious Slam",
-        "Titan Molten Crash",
-        "Titan Maul"
-      ]
-    },
-    {
-      "name": "Belmund's Bandolier",
-      "slot": "Belt",
-      "est_divines": 0.0,
-      "builds": [
-        "Ritualist High Velocity Rounds",
-        "Assassin Fragmentation Rounds",
-        "Abyssal Lich Galvanic Rounds",
-        "Disciple of Varashta Skeletal Storm Mage"
-      ]
-    },
-    {
-      "name": "Astramentis",
-      "slot": "Amulet",
-      "est_divines": 0.8,
-      "builds": [
-        "Witchhunter Viper Strike",
-        "Tactician Poisonburst Arrow",
-        "Amazon Spearfield"
+        "Ritualist Plasma Blast",
+        "Invoker Rapid Shot",
+        "Acolyte of Chayula Blade Vortex",
+        "Witchhunter Storm Wave"
       ]
     },
     {
@@ -1517,17 +1402,19 @@
       "builds": [
         "Stormweaver Flameblast",
         "Tactician Incinerate",
+        "Blood Mage Exsanguinate",
         "Disciple of Varashta Cluster Trap"
       ]
     },
     {
-      "name": "Valako's Vice",
-      "slot": "Gloves",
+      "name": "Belmund's Bandolier",
+      "slot": "Belt",
       "est_divines": 0.0,
       "builds": [
-        "Invoker Shred",
-        "Tactician Oil Barrage",
-        "Stormweaver Rapid Shot"
+        "Ritualist High Velocity Rounds",
+        "Oracle Incendiary Shot",
+        "Assassin Fragmentation Rounds",
+        "Abyssal Lich Galvanic Rounds"
       ]
     },
     {
@@ -1535,18 +1422,104 @@
       "slot": "Boots",
       "est_divines": 0.0,
       "builds": [
+        "Lich Despair",
         "Blood Mage Elemental Weakness",
         "Infernalist Despair",
-        "Lich Despair"
+        "Acolyte of Chayula Despair"
       ]
     },
     {
-      "name": "Agnar",
-      "slot": "Weapon 1",
-      "est_divines": 1.2,
+      "name": "Goregirdle",
+      "slot": "Belt",
+      "est_divines": 3.0,
       "builds": [
-        "Witchhunter Eviscerate",
-        "Knight Charged Slash"
+        "Shaman Eviscerate",
+        "Stormweaver Eviscerate",
+        "Witchhunter Skeletal Brute"
+      ]
+    },
+    {
+      "name": "Twisted Empyrean",
+      "slot": "Weapon 1",
+      "est_divines": 1.0,
+      "builds": [
+        "Shaman Sunder",
+        "Titan Perfect Strike",
+        "Smith of Kitava Earthquake"
+      ]
+    },
+    {
+      "name": "Blackflame",
+      "slot": "Ring 1",
+      "est_divines": 0.3,
+      "builds": [
+        "Gemling Legionnaire Flameblast",
+        "Chronomancer Incinerate",
+        "Oracle Incinerate"
+      ]
+    },
+    {
+      "name": "Darkray Vectors",
+      "slot": "Boots",
+      "est_divines": 0.0,
+      "builds": [
+        "Acolyte of Chayula Eviscerate",
+        "Deadeye Eviscerate",
+        "Witchhunter Eviscerate"
+      ]
+    },
+    {
+      "name": "Duskblight",
+      "slot": "Boots",
+      "est_divines": 3.0,
+      "builds": [
+        "Warbringer Furious Slam",
+        "Gemling Legionnaire Ice Strike"
+      ]
+    },
+    {
+      "name": "Atsak's Sight",
+      "slot": "Helmet",
+      "est_divines": 3.0,
+      "builds": [
+        "Stormweaver Blood Hunt",
+        "Titan Perforate"
+      ]
+    },
+    {
+      "name": "Sine Aequo",
+      "slot": "Gloves",
+      "est_divines": 3.0,
+      "builds": [
+        "Infiltrator Ice Strike",
+        "Shaman Wave of Frost"
+      ]
+    },
+    {
+      "name": "Plaguefinger",
+      "slot": "Gloves",
+      "est_divines": 2.5,
+      "builds": [
+        "Assassin Viper Strike",
+        "Acolyte of Chayula Comet"
+      ]
+    },
+    {
+      "name": "Astramentis",
+      "slot": "Amulet",
+      "est_divines": 0.8,
+      "builds": [
+        "Witchhunter Viper Strike",
+        "Tactician Poisonburst Arrow"
+      ]
+    },
+    {
+      "name": "Coward's Legacy",
+      "slot": "Belt",
+      "est_divines": 0.1,
+      "builds": [
+        "Assassin Rapid Shot",
+        "Martial Artist Rampage"
       ]
     },
     {
@@ -1559,12 +1532,21 @@
       ]
     },
     {
-      "name": "Goregirdle",
-      "slot": "Belt",
+      "name": "Hinekora's Sight",
+      "slot": "Amulet",
       "est_divines": 0.0,
       "builds": [
-        "Oracle Maul",
-        "Disciple of Varashta Maul"
+        "Ritualist Armour Piercing Rounds",
+        "Witchhunter Rapid Shot"
+      ]
+    },
+    {
+      "name": "Forgotten Warden",
+      "slot": "Body Armour",
+      "est_divines": 0.0,
+      "builds": [
+        "Lich Fragmentation Rounds",
+        "Shaman Rolling Magma"
       ]
     },
     {
@@ -1572,7 +1554,7 @@
       "slot": "Gloves",
       "est_divines": 0.0,
       "builds": [
-        "Gemling Legionnaire Glacial Lance",
+        "Ritualist Permafrost Bolts",
         "Witchhunter Shattering Palm"
       ]
     },
@@ -1586,12 +1568,11 @@
       ]
     },
     {
-      "name": "Forgotten Warden",
-      "slot": "Body Armour",
-      "est_divines": 0.0,
+      "name": "Serpent's Egg",
+      "slot": "Amulet",
+      "est_divines": 6.0,
       "builds": [
-        "Lich Fragmentation Rounds",
-        "Shaman Rolling Magma"
+        "Master at Arms Stormblast Bolts"
       ]
     },
     {
@@ -1603,6 +1584,38 @@
       ]
     },
     {
+      "name": "Infernoclasp",
+      "slot": "Belt",
+      "est_divines": 3.0,
+      "builds": [
+        "Lich Summon Spectre"
+      ]
+    },
+    {
+      "name": "The Mutable Star",
+      "slot": "Body Armour",
+      "est_divines": 3.0,
+      "builds": [
+        "Blood Mage Shield Wall"
+      ]
+    },
+    {
+      "name": "Zalatl's Ire",
+      "slot": "Weapon 1",
+      "est_divines": 3.0,
+      "builds": [
+        "Gemling Legionnaire Wing Blast"
+      ]
+    },
+    {
+      "name": "Atziri's Disdain",
+      "slot": "Helmet",
+      "est_divines": 1.8,
+      "builds": [
+        "Blood Mage Bone Cage"
+      ]
+    },
+    {
       "name": "Periphery",
       "slot": "Weapon 1",
       "est_divines": 1.5,
@@ -1611,35 +1624,19 @@
       ]
     },
     {
-      "name": "Fury of the King",
+      "name": "Agnar",
       "slot": "Weapon 1",
-      "est_divines": 0.1,
+      "est_divines": 1.2,
       "builds": [
-        "Invoker Rend"
+        "Knight Charged Slash"
       ]
     },
     {
-      "name": "Bijouborne",
-      "slot": "Belt",
-      "est_divines": 0.0,
+      "name": "Pillar of the Caged God",
+      "slot": "Weapon 1",
+      "est_divines": 0.2,
       "builds": [
-        "Shaman Skeletal Frost Mage"
-      ]
-    },
-    {
-      "name": "Ghostwrithe",
-      "slot": "Body Armour",
-      "est_divines": 0.0,
-      "builds": [
-        "Acolyte of Chayula Shield Wall"
-      ]
-    },
-    {
-      "name": "Vestige of Darkness",
-      "slot": "Helmet",
-      "est_divines": 0.0,
-      "builds": [
-        "Acolyte of Chayula Blade Vortex"
+        "Gemling Legionnaire Ice Strike"
       ]
     },
     {
@@ -1651,11 +1648,43 @@
       ]
     },
     {
-      "name": "The Mutable Star",
+      "name": "Valako's Vice",
+      "slot": "Gloves",
+      "est_divines": 0.0,
+      "builds": [
+        "Tactician Oil Barrage"
+      ]
+    },
+    {
+      "name": "Vestige of Darkness",
+      "slot": "Helmet",
+      "est_divines": 0.0,
+      "builds": [
+        "Acolyte of Chayula Blade Vortex"
+      ]
+    },
+    {
+      "name": "Ming's Heart",
+      "slot": "Ring 1",
+      "est_divines": 0.0,
+      "builds": [
+        "Blood Mage Elemental Weakness"
+      ]
+    },
+    {
+      "name": "Trenchtimbre",
+      "slot": "Weapon 1",
+      "est_divines": 0.0,
+      "builds": [
+        "Infernalist Ravenous Swarm"
+      ]
+    },
+    {
+      "name": "Cloak of Defiance",
       "slot": "Body Armour",
       "est_divines": 0.0,
       "builds": [
-        "Lich Shield Wall"
+        "Acolyte of Chayula Despair"
       ]
     },
     {
@@ -1667,22 +1696,6 @@
       ]
     },
     {
-      "name": "Plaguefinger",
-      "slot": "Gloves",
-      "est_divines": 0.0,
-      "builds": [
-        "Assassin Viper Strike"
-      ]
-    },
-    {
-      "name": "Atziri's Disdain",
-      "slot": "Helmet",
-      "est_divines": 0.0,
-      "builds": [
-        "Shaman Dark Effigy"
-      ]
-    },
-    {
       "name": "Threaded Light",
       "slot": "Weapon 2",
       "est_divines": 0.0,
@@ -1691,19 +1704,11 @@
       ]
     },
     {
-      "name": "Effigy of Cruelty",
-      "slot": "Weapon 2",
+      "name": "Snakepit",
+      "slot": "Ring 1",
       "est_divines": 0.0,
       "builds": [
-        "Knight Tamed Companion"
-      ]
-    },
-    {
-      "name": "Decree of Loyalty",
-      "slot": "Body Armour",
-      "est_divines": 0.0,
-      "builds": [
-        "Oracle Skeletal Sniper"
+        "Lich Essence Drain"
       ]
     },
     {
@@ -1715,19 +1720,19 @@
       ]
     },
     {
-      "name": "Snakepit",
-      "slot": "Ring 1",
+      "name": "Greentusk",
+      "slot": "Weapon 1",
       "est_divines": 0.0,
       "builds": [
-        "Smith of Kitava Ball Lightning"
+        "Smith of Kitava Eviscerate"
       ]
     },
     {
-      "name": "Immaculate Adherence",
-      "slot": "Amulet",
+      "name": "Effigy of Cruelty",
+      "slot": "Weapon 2",
       "est_divines": 0.0,
       "builds": [
-        "Knight Ice Shards"
+        "Knight Tamed Companion"
       ]
     },
     {
@@ -1739,27 +1744,11 @@
       ]
     },
     {
-      "name": "Apron of Emiran",
-      "slot": "Body Armour",
-      "est_divines": 0.0,
-      "builds": [
-        "Amazon Rake"
-      ]
-    },
-    {
       "name": "Molten Tenet",
       "slot": "Belt",
       "est_divines": 0.0,
       "builds": [
         "Disciple of Varashta Cluster Trap"
-      ]
-    },
-    {
-      "name": "The Hollow Mask",
-      "slot": "Helmet",
-      "est_divines": 0.0,
-      "builds": [
-        "Assassin Ancestral Warrior Totem"
       ]
     }
   ]
