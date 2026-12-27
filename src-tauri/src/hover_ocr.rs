@@ -1,4 +1,4 @@
-//! Phase 3: Optional Passive Hover OCR Mode (100% GGG ToS-safe, opt-in only).
+//! Manual tooltip OCR. One screen capture per player-triggered check.
 //!
 //! Captures the on-screen PoE2 tooltip region near the cursor in Windowed Fullscreen using
 //! standard OS screen capture + built-in Windows WinRT `Windows.Media.Ocr.OcrEngine`,
@@ -525,6 +525,8 @@ pub fn repair_ocr_line(raw: &str) -> String {
     let trimmed = raw
         .replace('\u{2014}', "-")
         .replace('\u{2013}', "-")
+        .replace('−', "-")
+        .replace(" :", ":")
         .replace('|', "I")
         .trim()
         .to_string();
@@ -538,7 +540,7 @@ pub fn repair_ocr_line(raw: &str) -> String {
             i + 1 < chars.len() && (chars[i + 1].is_ascii_digit() || chars[i + 1] == '%');
         if (c == 'O' || c == 'o') && (prev_is_num || next_is_num) {
             out.push('0');
-        } else if c == 'l' && prev_is_num && next_is_num {
+        } else if matches!(c, 'l' | 'I') && prev_is_num && next_is_num {
             out.push('1');
         } else {
             out.push(c);
@@ -646,12 +648,41 @@ fn find_base_substring_ci<'a>(tbl: &'a TemplateTable, line: &str) -> Option<(&'a
     best
 }
 
+// OCR often drops commas between the level and attribute requirements.
+// Preserve the distinction between required level and item level.
+fn requirements_header(low: &str) -> Option<String> {
+    let tail = low.strip_prefix("requires")?.trim_start_matches([':', ' ']);
+    let mut tokens = tail.split(|c: char| !c.is_ascii_alphanumeric()).filter(|s| !s.is_empty());
+    let mut level = 0;
+    let mut attrs = String::new();
+    while let Some(key) = tokens.next() {
+        let value = tokens.next()?;
+        if key == "level" || key == "lvl" {
+            level = value.parse::<u16>().ok()?;
+        } else {
+            let stat = match value {
+                "str" | "strength" => "Str",
+                "int" | "intelligence" => "Int",
+                "dex" | "dexterity" => "Dex",
+                _ => return None,
+            };
+            let amount = key.parse::<u16>().ok()?;
+            attrs.push_str(&format!(", {amount} {stat}"));
+        }
+    }
+    (level > 0 || !attrs.is_empty()).then(|| format!("Requires Level {level}{attrs}"))
+}
+
 /// Normalize a PoE2 tooltip header/property line (typically ALL-CAPS from OCR) into the exact
 /// Title Case prefix that `poe2_paste::parse_clipboard_item` parses.
 fn normalize_ocr_header_line(ln: &str) -> Option<String> {
     let low = ln.trim().to_ascii_lowercase();
+    if let Some(req) = requirements_header(&low) {
+        return Some(req);
+    }
     let pairs: &[(&str, &str)] = &[
         ("item level:", "Item Level:"),
+        ("item level ", "Item Level:"),
         ("quality:", "Quality:"),
         ("physical damage:", "Physical Damage:"),
         ("critical hit chance:", "Critical Hit Chance:"),
@@ -916,7 +947,8 @@ pub fn reconstruct_ocr_item_text(
         && mod_hits == 0
         && shown_phys_range.is_none()
         && shown_ele_ranges.is_empty()
-        && header_lines.is_empty()
+        && !header_lines.iter().any(|h| ["Armour:", "Energy Shield:", "Evasion Rating:", "Block chance:", "Chaos Damage:"]
+            .iter().any(|prefix| h.starts_with(prefix)))
     {
         return None;
     }
@@ -924,8 +956,9 @@ pub fn reconstruct_ocr_item_text(
     // Reconcile any elemental weapon damage displayed in the tooltip header ("Elemental Damage: 4-5, 8-13")
     // whose explicit mod line was obscured by translucent background art.
     for (elem, lo, hi) in shown_ele_ranges {
-        if !body_contains_ele_range(&body_lines, lo, hi) {
-            let elem_word = if elem == "Elemental" { "Fire" } else { elem };
+        // An untyped elemental range establishes total DPS only, never the damage type.
+        if elem != "Elemental" && !body_contains_ele_range(&body_lines, lo, hi) {
+            let elem_word = elem;
             body_lines.push(format!("Adds {} to {} {} Damage", lo, hi, elem_word));
         }
     }
@@ -982,7 +1015,7 @@ pub fn reconstruct_ocr_item_text(
     let initial = build_text(None);
 
     // If Quality line was obscured by background world text (e.g. translucent over town labels)
-    // but Physical Damage header was read clearly, infer exact Quality % from shown vs base+mods Phys!
+    // estimate quality only when both displayed bounds fit the same scale.
     if !has_quality_hdr {
         if let Some((lo, hi)) = shown_phys_range {
             let trial = poe2_paste::parse_clipboard_item(tbl, &initial);
@@ -993,7 +1026,12 @@ pub fn reconstruct_ocr_item_text(
                     let inferred_q = ((shown_avg / calc_avg - 1.0) * 100.0)
                         .round()
                         .clamp(1.0, 30.0) as i32;
-                    return Some(build_text(Some(inferred_q)));
+                    let scale = 1.0 + inferred_q as f64 / 100.0;
+                    if (wd.phys_min * scale - lo as f64).abs() <= 1.0
+                        && (wd.phys_max * scale - hi as f64).abs() <= 1.0
+                    {
+                        return Some(build_text(Some(inferred_q)));
+                    }
                 }
             }
         }
@@ -1030,6 +1068,7 @@ pub fn reconcile_ocr_header_stats(
 ) {
     let mut phys_pair: Option<(f64, f64)> = None;
     let mut ele_avg_sum = 0.0f64;
+    let mut combined_ele = None;
     let mut chaos_avg_sum = 0.0f64;
     let mut header_aps: Option<f64> = None;
     let mut header_crit: Option<f64> = None;
@@ -1043,9 +1082,11 @@ pub fn reconcile_ocr_header_stats(
             if let Some(&(lo, hi)) = extract_dash_ranges(rest).first() {
                 phys_pair = Some((lo as f64, hi as f64));
             }
-        } else if let Some(rest) = ln
-            .strip_prefix("Elemental Damage:")
-            .or_else(|| ln.strip_prefix("Fire Damage:"))
+        } else if let Some(rest) = ln.strip_prefix("Elemental Damage:") {
+            let sum: f64 = extract_dash_ranges(rest).into_iter()
+                .map(|(lo, hi)| (lo as f64 + hi as f64) * 0.5).sum();
+            if sum > 0.0 { combined_ele = Some(sum); }
+        } else if let Some(rest) = ln.strip_prefix("Fire Damage:")
             .or_else(|| ln.strip_prefix("Cold Damage:"))
             .or_else(|| ln.strip_prefix("Lightning Damage:"))
         {
@@ -1069,6 +1110,8 @@ pub fn reconcile_ocr_header_stats(
         }
     }
 
+    // A combined header may overlap individually coloured elemental lines.
+    ele_avg_sum = combined_ele.unwrap_or(ele_avg_sum);
     if phys_pair.is_some() || ele_avg_sum > 0.0 || chaos_avg_sum > 0.0 {
         let wd = parsed
             .weapon_data

@@ -384,16 +384,16 @@ pub fn rank_weakest_slots(
         } else {
             if mod_count <= 3 {
                 headroom += 28;
-                reasons.push(format!("Only {} explicit mods", mod_count));
+                reasons.push(format!("{} mod{}", mod_count, if mod_count == 1 { "" } else { "s" }));
             } else if mod_count == 4 {
                 headroom += 15;
-                reasons.push("4 explicit mods (room for 5-6 mod upgrade)".to_string());
+                reasons.push("4 mods · aim for 5–6".to_string());
             }
 
             if eq.slot == "Boots" {
                 if ms < 25 {
                     headroom += 30;
-                    reasons.push(format!("Low Movement Speed ({}%)", ms));
+                    reasons.push(format!("{}% move speed", ms));
                 } else if ms < 30 {
                     headroom += 14;
                     reasons.push(format!("{}% MS (30-35% MS available)", ms));
@@ -403,7 +403,7 @@ pub fn rank_weakest_slots(
             if eq.slot == "Weapon 1" || eq.slot == "Weapon 1 Swap" {
                 if is_attack && weapon_dps > 0 && weapon_dps < 550 {
                     headroom += 26;
-                    reasons.push(format!("{} Weapon DPS (large DPS headroom)", weapon_dps));
+                    reasons.push(format!("{} DPS", weapon_dps));
                 } else if is_attack && weapon_dps > 0 && weapon_dps < 750 {
                     headroom += 14;
                     reasons.push(format!("{} Weapon DPS", weapon_dps));

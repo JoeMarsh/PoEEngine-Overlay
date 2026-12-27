@@ -6,10 +6,16 @@ third-party tool guidelines and local-first privacy.
 ## What This Overlay NEVER Does
 - **No memory reading or process injection:** Never reads PoE2 process memory,
   never hooks DirectX/Vulkan/OpenGL, and never injects DLLs into the game client.
-- **No gameplay automation:** Never sends movement, skill, flask, trade whisper,
-  or multi-action macro inputs. A single user hotkey triggers one standard
-  `Ctrl+Alt+C` item copy, reads the clipboard text, scores it locally, and
-  restores your previous clipboard contents.
+- **No passive item scans.** By default the overlay reads one fresh clipboard
+  entry after Ctrl+Alt+C while PoE2 is in front. Windows sometimes reports no
+  clipboard owner. Those entries are accepted, but entries owned by another
+  process are rejected. Only item text is evaluated. **Check clip** reads the
+  clipboard once on request. Optional OCR captures one region near the pointer
+  per shortcut press and processes it locally.
+- **No unattended input.** The extra copy button is off by default. When enabled,
+  a Windows input hook handles your chosen button while PoE2 is in front. A
+  physical press sends one Ctrl+Alt+C to the game. Holding it does not repeat.
+  PoE2 replaces the clipboard with the copied item. The overlay logs no keystrokes.
 - **No cookie or session-token scraping:** Never reads browser cookies and never
   asks for `POESESSID`.
 - **No telemetry or tracking:** Item checks, character profiles, alts, and saved
@@ -24,9 +30,9 @@ third-party tool guidelines and local-first privacy.
    `https://www.pathofexile.com/api/trade2/search/poe2/{league}` respecting GGG's
    `X-Rate-Limit-*-State` headers, or opens a standard browser URL via B64Gzip
    query encoding.
-3. **Optional Local Sync with PoEEngine-Trade:** Off by default. When enabled,
-   listens strictly on `127.0.0.1` (loopback only) with a locally generated
-   bearer token so the Chrome extension and desktop overlay can share imported
-   build profiles and "Equipped" slot updates without leaving your machine.
+3. **Experimental local bridge.** Off by default. When enabled, it listens on
+   the loopback interface for local profile transfers. The extension and overlay
+   keep separate profiles. You can manually copy a PoB2 code from the extension
+   and paste it into the overlay's Import screen without enabling the bridge.
 4. **Read-Only `Client.txt` Watcher (Phase 2):** Opens PoE2's `Client.txt` log in
    read-only tail mode solely for level-up and zone-tier detection.

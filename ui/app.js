@@ -52,6 +52,7 @@
     if (gs.currentArea) {
       pill.classList.remove("hidden");
       pill.textContent = `${gs.currentArea} (${gs.autoSimTier})`;
+      pill.title = pill.textContent;
     }
     $("client-log-pill").textContent = gs.watching ? "Client.txt Active" : "Client.txt Not Found";
     $("client-log-pill").className = `pill ${gs.watching ? "pill-green" : "pill-muted"}`;
@@ -80,7 +81,7 @@
           <div class="headroom-track"><div class="headroom-fill" style="width:${s.headroom}%"></div></div>
         </div>
         <div class="btn-row" style="flex:none;">
-          <button class="btn btn-sm btn-gold" data-buy-url="${esc(s.buyUrl)}" title="${esc(s.buySummary)}">Buy</button>
+          <button class="btn btn-sm btn-gold" data-buy-url="${esc(s.buyUrl)}" title="${esc(s.buySummary)}">Search ↗</button>
           <button class="btn btn-sm btn-blue" data-craft-slot="${esc(s.slot)}" data-craft-cat="${esc(s.category)}">Craft</button>
           ${
             s.rarity !== "UNIQUE"
@@ -122,7 +123,7 @@
 
     if (plan.guaranteedGainSummary) {
       $("craft-guaranteed").classList.remove("hidden");
-      $("craft-guaranteed").innerHTML = `<strong>Guaranteed Gain:</strong> ${esc(plan.guaranteedGainSummary)}`;
+      $("craft-guaranteed").innerHTML = `<strong>Estimated gain</strong> ${esc(plan.guaranteedGainSummary)}`;
     } else {
       $("craft-guaranteed").classList.add("hidden");
     }
@@ -140,6 +141,7 @@
         )
         .join("");
 
+    $("craft-prefixes").closest(".affix-grid").hidden = !plan.prefixes.length && !plan.suffixes.length;
     $("craft-prefixes").innerHTML = renderSlots(plan.prefixes);
     $("craft-suffixes").innerHTML = renderSlots(plan.suffixes);
 
@@ -156,6 +158,7 @@
       )
       .join("");
 
+    $("craft-odds").closest(".section-card").hidden = !plan.targetHitOdds?.length && plan.craftVerdict === "CHECK_ITEM";
     $("craft-cost-pill").textContent = `Est. Craft: ${plan.estCraftCostLabel}`;
     $("craft-odds").innerHTML = (plan.targetHitOdds || []).length
       ? plan.targetHitOdds
@@ -174,14 +177,18 @@
         </div>`
           )
           .join("")
-      : '<div class="layer-sub">No open affix slots to slam.</div>';
+      : '';
 
     $("craft-vs-buy").textContent = plan.buyVsCraftVerdict;
   }
 
+  function unmetRequirements(l1) {
+    return l1?.buildBreakers?.some(w => w.code?.startsWith("req_")) ?? false;
+  }
+
   function renderCompareBar() {
     const bar = $("compare-bar");
-    if (!pinnedCompare || !currentVerdict) {
+    if (!pinnedCompare || !currentVerdict || $("btn-pin-compare").disabled) {
       bar.classList.add("hidden");
       return;
     }
@@ -190,28 +197,58 @@
     const b = currentVerdict;
     const aScore = a.layer1Active?.compositePct ?? a.layer3Meta.score100 / 10;
     const bScore = b.layer1Active?.compositePct ?? b.layer3Meta.score100 / 10;
-    const aWins = aScore >= bScore;
+    if (a.rawItemText === b.rawItemText) {
+      $("compare-grid").textContent = "Pinned · " + (a.item.name || a.item.baseName);
+      return;
+    }
+    const comparable = a.layer1Active?.matchedSlot && a.layer1Active.matchedSlot === b.layer1Active?.matchedSlot
+      && a.layer1Active.buildId === b.layer1Active.buildId
+      && !unmetRequirements(a.layer1Active) && !unmetRequirements(b.layer1Active);
+    const aWins = comparable && aScore > bScore;
 
     const col = (label, v, isWin) => `
       <div class="compare-col ${isWin ? "winner" : ""}">
         <div><strong>${label}: ${esc(v.item.name || v.item.baseName)}</strong> ${
-      isWin ? '<span class="pill pill-green">Winner</span>' : ""
+      unmetRequirements(v.layer1Active) ? '<span class="pill pill-amber">Cannot equip</span>'
+        : isWin ? '<span class="pill pill-green">Winner</span>' : ""
     }</div>
         <div>Overall: <span class="${clsSign(v.layer1Active?.compositePct ?? 0)}">${fmtPct(
       v.layer1Active?.compositePct ?? 0
     )}</span> | DPS ${fmtPct(v.layer1Active?.dpsPct ?? 0)} | EHP ${fmtPct(
       v.layer1Active?.ehpPct ?? 0
     )}</div>
-        <div class="item-meta">Meta ${v.layer3Meta.score100}/100 | ${esc(v.verdictLabel)}</div>
+        <div class="item-meta">Meta ${v.layer3Meta.score100}/100${unmetRequirements(v.layer1Active) ? "" : " · " + esc(v.verdictLabel)}</div>
       </div>`;
 
-    $("compare-grid").innerHTML = col("Pinned A", a, aWins) + col("Current B", b, !aWins);
+    $("compare-grid").innerHTML = col("Pinned A", a, aWins) + col("Current B", b, comparable && bScore > aScore);
+  }
+
+  function itemCheckHint(settings) {
+    if (settings.checkGameCopies) {
+      return "Hover an item and press " + (settings.copyButton ? settings.copyButton + " or " : "") + "Ctrl+Alt+C";
+    }
+    const mouse = settings.mouseHotkey !== "none" && settings.mouseHotkey;
+    const ocr = settings.ocrEnabled && (mouse || settings.checkHotkey);
+    return ocr ? "Hover an item and press " + ocr : "Copy an item, then select Check clip";
+  }
+
+  function showCheckControls() {
+    $("copy-controls").hidden = !$("set-game-copies").checked;
+    $("ocr-controls").hidden = !$("set-ocr").checked;
   }
 
   function renderState(st) {
+    if (appState && (appState.activeBuildId !== st.activeBuildId ||
+        appState.settings.mode !== st.settings.mode || appState.settings.combatSimTier !== st.settings.combatSimTier)) {
+      pinnedCompare = null;
+      renderCompareBar();
+    }
     appState = st;
-    $("hotkey-hint").textContent = st.settings.checkHotkey || "Alt+E";
+    $("hotkey-hint").textContent = itemCheckHint(st.settings);
+    $("empty-card-sub").hidden = st.profiles.length > 0;
+    $("btn-empty-import").hidden = st.profiles.length > 0;
     $("btn-pin").classList.toggle("active", Boolean(st.overlayPinned));
+    $("btn-pin").setAttribute("aria-pressed", String(Boolean(st.overlayPinned)));
     $("btn-pin").textContent = st.overlayPinned ? "Pinned" : "Pin";
 
     const sel = $("active-char-select");
@@ -227,7 +264,7 @@
         .join("");
     } else {
       sel.disabled = true;
-      sel.innerHTML = `<option value="">No character imported yet (Meta &amp; Price Check active)</option>`;
+      sel.innerHTML = `<option value="">No character imported</option>`;
     }
 
     renderWeakestSlots(st.weakestSlots);
@@ -255,7 +292,7 @@
                   ? `<button class="btn btn-sm btn-blue" data-ref-char="${esc(p.id)}" title="Re-sync from ${esc(p.source || "source")}">Refresh</button>`
                   : ""
               }
-              <button class="btn btn-sm btn-ghost" data-del-char="${esc(p.id)}">Del</button>
+              <button class="btn btn-sm btn-ghost" data-del-char="${esc(p.id)}">Remove</button>
             </div>
           </div>`
           )
@@ -273,20 +310,23 @@
               g.gearSlots.length
             } slots</div>
             </div>
-            <button class="btn btn-sm btn-ghost" data-del-guide="${esc(g.id)}">Del</button>
+            <button class="btn btn-sm btn-ghost" data-del-guide="${esc(g.id)}">Remove</button>
           </div>`
           )
           .join("")
       : '<div class="layer-sub">No target guides saved.</div>';
 
-    $("set-hotkey").value = st.settings.checkHotkey || "Alt+E";
+    $("set-copy-button").value = st.settings.copyButton || "";
+    $("set-ocr").checked = Boolean(st.settings.ocrEnabled);
+    $("set-hotkey").value = st.settings.checkHotkey || "";
     $("set-mouse-hotkey").value = st.settings.mouseHotkey || "none";
     $("set-league").value = st.settings.league || "Conquerors of Wraeclast";
     $("set-mode").value = st.settings.mode || "balanced";
     $("set-tier").value = st.settings.combatSimTier || "auto";
     $("set-roll-buf").value = st.settings.priceCheckRollBufferPct ?? 0.85;
-    $("set-hover-ocr").checked = Boolean(st.settings.hoverOcrEnabled);
+    $("set-game-copies").checked = Boolean(st.settings.checkGameCopies);
     $("set-poe2-only").checked = Boolean(st.settings.poe2FocusOnly);
+    showCheckControls();
     $("set-auto-dismiss").checked = Boolean(st.settings.autoDismissOnMove);
     $("set-pob-watch").checked = Boolean(st.settings.pobAutoWatch);
     $("set-trade-sync").checked = Boolean(st.settings.tradeSyncEnabled);
@@ -304,25 +344,88 @@
     }
   }
 
+  // Keep the disclosure nodes mounted across verdicts. A new item should
+  // update the values without changing the player's preferred level of detail.
+  function restoreSections() {
+    for (const section of document.querySelectorAll("details[id]")) {
+      const key = "overlay.open." + section.id;
+      try {
+        section.open = localStorage.getItem(key) === "1";
+      } catch {
+        // A locked WebView profile can still use the compact defaults.
+      }
+      section.addEventListener("toggle", () => {
+        try {
+          localStorage.setItem(key, section.open ? "1" : "0");
+        } catch {
+          // The current window still keeps the selection.
+        }
+      });
+    }
+  }
+
+  function renderSim(s) {
+    $("l1-sim").hidden = !s;
+    if (!s) return;
+
+    $("sim-tier").textContent = s.tierFullLabel + " · Sim";
+    const rows = [];
+    const changes = [];
+    function metric(name, before, after, delta, unit, lowerIsBetter = false) {
+      const tone = !delta ? "neu" : (delta < 0) === lowerIsBetter ? "pos" : "neg";
+      const format = (n) => unit === "%" ? Number(n.toFixed(1)) + unit : n.toFixed(1) + unit;
+      const diff = (delta > 0 ? "+" : "") + (unit === "%" ? Number(delta.toFixed(1)) + " pp" : format(delta));
+      rows.push(`<tr><th>${name}</th><td>${format(before)}</td><td>${format(after)}</td><td class="${tone}">${diff}</td></tr>`);
+      if (delta) changes.push(`<span>${name} <b class="${tone}">${diff}</b></span>`);
+    }
+
+    metric("Deathless", s.mapSurvivalPct - s.dMapSurvivalPct, s.mapSurvivalPct, s.dMapSurvivalPct, "%");
+    metric("Maps/hr", s.baseMapsPerHour, s.mapsPerHour, s.dMapsPerHour, "");
+    if (s.bossTtkValid) {
+      metric("Boss time", s.baseBossTtkSec, s.bossTtkSec, s.dBossTtkSec, "s", true);
+    }
+    metric("Boss kills", s.baseBossKillPct, s.bossKillPct, s.bossKillPct - s.baseBossKillPct, "%");
+    if (s.hasRealMana) {
+      metric("Mana uptime", s.baseManaUptimePct, s.manaUptimePct, s.dManaUptimePct, "%");
+    }
+    $("sim-changes").innerHTML = changes.join("") || "No change";
+    $("sim-rows").innerHTML = rows.join("");
+    $("sim-info").textContent = `8 boss trials · 10 maps · ${s.elapsedMs.toFixed(2)} ms · pp = percentage points`;
+  }
+
   function renderVerdict(v) {
+    if (currentVerdict?.rawItemText !== v.rawItemText) $("view-card").scrollTop = 0;
     currentVerdict = v;
     $("empty-card").classList.add("hidden");
     $("verdict-card").classList.remove("hidden");
-    $("latency-pill").textContent = `${v.totalLocalMs.toFixed(2)} ms`;
+    $("latency-pill").textContent = $("latency-pill").title = "";
+    $("item-name").title = `Local check · ${v.totalLocalMs.toFixed(2)} ms`;
 
     const banner = $("verdict-banner");
     banner.className = `verdict-banner v-${v.verdictCode}`;
-    $("verdict-badge").textContent = v.verdictLabel;
+    const labels = {
+      EQUIP: "Upgrade", EQUIP_FIX: "Check stats", KEEP_ALT: "Keep for alt",
+      KEEP_GUIDE: "Keep for guide", SELL: "Sell", VENDOR: "Low value",
+    };
+    const guideFit = v.verdictCode === "VENDOR" && v.layer2AltsGuides.guideMatches?.length;
+    $("verdict-badge").textContent = guideFit ? "Review" : labels[v.verdictCode] || v.verdictLabel;
+    $("verdict-badge").title = guideFit ? "Check guide matches" : v.verdictLabel + " · " + v.verdictReason;
+    $("btn-equip-now").classList.toggle("btn-green", v.verdictCode === "EQUIP");
+    $("btn-live-price").classList.toggle("btn-gold", v.verdictCode === "SELL");
     $("item-name").textContent =
       v.item.name && v.item.name !== v.item.baseName
-        ? `${v.item.name} (${v.item.baseName})`
+        ? `${v.item.name} · ${v.item.baseName}`
         : v.item.baseName || v.item.name;
     $("source-pill").textContent =
       v.checkSource === "ocr"
-        ? "Hover OCR (Alt+E for exact)"
+        ? "OCR estimate"
         : v.item.hasAdvancedModInfo
-        ? "Ctrl+Alt+C Exact"
-        : "Ctrl+C";
+        ? "Advanced"
+        : "Standard";
+    const copyType = v.item.hasAdvancedModInfo ? "Ctrl+Alt+C" : "Ctrl+C";
+    $("source-pill").title = v.checkSource === "ocr" ? "Copy for exact stats"
+      : v.checkSource === "hotkey" ? "In-game shortcut · " + copyType
+      : v.checkSource === "clipboard" ? "Check clip · " + copyType : copyType;
 
     const metaParts = [v.item.rarity];
     if (v.item.itemLevel > 0) metaParts.push(`ilvl ${v.item.itemLevel}`);
@@ -337,16 +440,33 @@
       }
     }
     if (v.item.corrupted) metaParts.push("Corrupted");
-    $("item-meta").textContent = metaParts.join(" | ");
-    $("verdict-reason").textContent = v.verdictReason;
-    $("craft-hint-text").textContent = v.craftHint || "Inspect crafting path and mod-pool hit odds.";
+    $("item-meta").textContent = metaParts.join(" · ");
+    $("verdict-reason").textContent = ["EQUIP", "EQUIP_FIX", "SELL", "VENDOR"].includes(v.verdictCode)
+      ? "" : v.verdictReason;
+    $("craft-hint-text").textContent = v.craftHint || "Check crafting options";
 
     // Layer 1
-    const l1 = v.layer1Active;
+    const profile = appState?.profiles.find((p) => p.id === v.layer1Active?.buildId);
+    const currency = v.item.itemClass === "Currency";
+    const missingStats = profile?.hasStats === false;
+    const l1 = currency || missingStats ? null : v.layer1Active;
+    $("btn-pin-compare").disabled = currency || missingStats;
+    $("btn-equip-now").hidden = currency;
+    $("btn-pin-compare").hidden = currency;
+    $("btn-open-craft-plan").parentElement.hidden = currency;
+    $("layer3-box").hidden = currency;
+    if (currency || missingStats) {
+      $("verdict-badge").textContent = currency ? "Currency" : "Unscored";
+      $("verdict-badge").title = "";
+      $("verdict-reason").textContent = currency
+        ? v.layer4Price.cachedLabel || "No cached price"
+        : "Missing build stats · Reimport to score";
+      $("btn-equip-now").classList.remove("btn-green");
+    }
     if (l1) {
       $("layer1-box").classList.remove("hidden");
       $("l1-slot-pill").textContent = l1.matchedSlot
-        ? `${l1.matchedSlot} vs ${l1.oldItemName || l1.oldItemBase || "Equipped"}`
+        ? `${l1.matchedSlot} · ${l1.oldItemName || l1.oldItemBase || "Equipped"}`
         : "No matching slot";
       $("l1-dps").textContent = fmtPct(l1.dpsPct);
       $("l1-dps").className = `metric-val ${clsSign(l1.dpsPct)}`;
@@ -376,45 +496,25 @@
       addChip("MS", d.moveSpeed, "%");
       $("l1-deltas").innerHTML = chips.join("");
 
-      $("l1-breakers").innerHTML = (l1.buildBreakers || [])
-        .map(
-          (w) =>
-            `<div class="warn-item ${esc(w.severity)}"><strong>${esc(w.label)}</strong>: ${esc(
-              w.detail
-            )}</div>`
-        )
+      const warnings = [...(l1.buildBreakers || []), ...(l1.combatSim?.warnings || [])];
+      $("l1-breakers").innerHTML = warnings
+        .map((w) => `<div class="warn-item ${esc(w.severity)}" title="${esc(w.detail)}">${esc(w.label)}</div>`)
         .join("");
+      renderSim(l1.combatSim);
 
-      if (l1.combatSim) {
-        const s = l1.combatSim;
-        $("l1-sim").classList.remove("hidden");
-        const parts = [
-          `<strong>${esc(s.tierLabel)} Sim</strong> (${s.elapsedMs.toFixed(2)} ms):`,
-          `Surv ${s.mapSurvivalPct.toFixed(0)}% (${fmtPct(s.dMapSurvivalPct)})`,
-          `Maps/hr ${s.mapsPerHour.toFixed(1)} (${s.dMapsPerHour >= 0 ? "+" : ""}${s.dMapsPerHour.toFixed(1)})`,
-        ];
-        if (s.bossTtkValid) {
-          parts.push(`Boss TTK ${s.bossTtkSec.toFixed(1)}s (${s.dBossTtkSec >= 0 ? "+" : ""}${s.dBossTtkSec.toFixed(1)}s)`);
-        }
-        if (s.hasRealMana) parts.push(`Mana ${s.manaUptimePct.toFixed(0)}%`);
-        $("l1-sim").innerHTML = parts.join(" | ");
-      } else {
-        $("l1-sim").classList.add("hidden");
-      }
-
-      if (l1.needsExactPob && l1.exactReasons?.length) {
-        $("l1-exact").classList.remove("hidden");
-        $("l1-exact").textContent = `Exact PoB2 note: ${l1.exactReasons.join("; ")}`;
-      } else {
-        $("l1-exact").classList.add("hidden");
-      }
-      $("btn-equip-now").disabled = !l1.matchedSlot;
+      const reasons = l1.exactReasons || [];
+      $("l1-exact").hidden = !l1.needsExactPob || !reasons.length;
+      $("exact-reasons").textContent = reasons.join(" · ");
+      $("btn-equip-now").disabled = !l1.matchedSlot || unmetRequirements(l1);
+      $("btn-equip-now").title = unmetRequirements(l1) ? "Item requirements not met" : "Update saved gear in the overlay";
     } else {
       $("layer1-box").classList.add("hidden");
       $("btn-equip-now").disabled = true;
     }
 
     // Affix tiers + roll bars
+    $("mods-box").hidden = !v.item.modLines?.length;
+    $("mods-box").querySelector("summary span").textContent = "Affixes (" + (v.item.modLines?.length || 0) + ")";
     $("mods-affix-pill").textContent = v.item.hasAdvancedModInfo ? "Exact Tiers" : "Standard Copy";
     $("mods-list").innerHTML = (v.item.modLines || [])
       .map((m) => {
@@ -446,8 +546,11 @@
     // Layer 2
     const alts = v.layer2AltsGuides.bestAltUpgrades || [];
     const guides = v.layer2AltsGuides.guideMatches || [];
-    $("l2-pill").textContent =
-      alts.length + guides.length > 0 ? `${alts.length} Alts / ${guides.length} Guides` : "No match";
+    $("layer2-box").hidden = currency || (!alts.length && !guides.length);
+    $("l2-pill").textContent = [
+      alts.length ? alts.length + (alts.length === 1 ? " alt " : " alts ") + fmtPct(alts[0].compositePct) : "",
+      guides.length ? guides.length + (guides.length === 1 ? " guide" : " guides") : "",
+    ].filter(Boolean).join(" · ");
     $("l2-content").innerHTML =
       alts.length + guides.length === 0
         ? "No upgrades for saved alts or target guides."
@@ -468,7 +571,8 @@
 
     // Layer 3
     const l3 = v.layer3Meta;
-    $("l3-pill").textContent = `${l3.score100}/100 (${l3.tierLabel})`;
+    $("l3-pill").textContent = `${l3.doNotVendor ? "Do not vendor · " : ""}${l3.score100}/100`;
+    $("l3-pill").title = l3.tierLabel;
     $("l3-pill").className = `pill ${l3.doNotVendor ? "pill-amber" : "pill-muted"}`;
     $("l3-summary").textContent = l3.summary;
     $("l3-builds").innerHTML = (l3.topBuilds || [])
@@ -488,25 +592,26 @@
   }
 
   function renderLayer4(p) {
-    $("l4-pill").textContent = p.cachedLabel || (p.liveMedianLabel ? `Live: ${p.liveMedianLabel}` : "Ready");
+    $("l4-pill").textContent = (p.liveMedianLabel && "Sample " + p.liveMedianLabel) || p.cachedLabel || (p.autoSelectedFilters?.length || 0) + " active";
+    $("l4-live").hidden = !p.liveError && !["loading", "fetched"].includes(p.liveStatus);
     $("l4-cached").textContent = p.cachedLabel
       ? `Cached (${p.cachedSource || "economy"}): ${p.cachedLabel}`
       : p.trade2Summary;
 
     if (p.liveStatus === "loading") {
-      $("l4-live").innerHTML = `<span class="pill">Querying pathofexile.com/api/trade2...</span>`;
+      $("l4-live").innerHTML = `<span class="pill">Checking listings…</span>`;
     } else if (p.liveStatus === "fetched") {
       $("l4-live").innerHTML =
-        `<strong>Live Trade2:</strong> ${p.liveListingCount ?? 0} listings | Min: <strong>${esc(
+        `<strong>Trade</strong> ${p.liveListingCount ?? 0} listings | Min: <strong>${esc(
           p.liveMinLabel
-        )}</strong> | Median: <strong>${esc(p.liveMedianLabel)}</strong>` +
+        )}</strong> | Sample median: <strong>${esc(p.liveMedianLabel)}</strong>` +
         (p.liveSamplePrices?.length
           ? `<div class="item-meta">Samples: ${p.liveSamplePrices.map(esc).join(", ")}</div>`
           : "");
     } else if (p.liveError) {
       $("l4-live").innerHTML = `<div class="warn-item medium">${esc(p.liveError)}</div>`;
     } else {
-      $("l4-live").innerHTML = `<span class="item-meta">Click "Live Price" to query Trade2 on demand, or "Trade2" to open in Chrome.</span>`;
+      $("l4-live").innerHTML = `<span class="item-meta">Click "Price" to query Trade2 on demand, or "Trade2" to open in Chrome.</span>`;
     }
 
     $("l4-filters").innerHTML = (p.autoSelectedFilters || [])
@@ -520,12 +625,12 @@
       const verdict = await invoke("check_item_text", {
         rawText,
         runCombatSim: true,
-        checkSource: "manual",
+        checkSource: rawText === currentVerdict?.rawItemText ? currentVerdict.checkSource : "manual",
       });
       renderVerdict(verdict);
       setPrimaryView("card");
     } catch (err) {
-      $("latency-pill").textContent = String(err);
+      $("latency-pill").textContent = $("latency-pill").title = String(err);
     }
   }
 
@@ -537,6 +642,9 @@
   }
 
   async function init() {
+    restoreSections();
+    $("set-game-copies").addEventListener("change", showCheckControls);
+    $("set-ocr").addEventListener("change", showCheckControls);
     if (!invoke) {
       $("latency-pill").textContent = "Preview";
       return;
@@ -563,7 +671,7 @@
         renderVerdict(await invoke("check_clipboard_now"));
         setPrimaryView("card");
       } catch (err) {
-        $("latency-pill").textContent = String(err);
+        $("latency-pill").textContent = $("latency-pill").title = String(err);
       }
     });
 
@@ -572,6 +680,7 @@
       const val = await invoke("set_overlay_pinned", { pinned: next });
       if (appState) appState.overlayPinned = val;
       $("btn-pin").classList.toggle("active", val);
+      $("btn-pin").setAttribute("aria-pressed", String(val));
       $("btn-pin").textContent = val ? "Pinned" : "Pin";
     });
     $("btn-dismiss")?.addEventListener("click", () => invoke("dismiss_overlay_card").catch(() => {}));
@@ -588,6 +697,10 @@
 
     if (listen) {
       try {
+        await listen("copy-button-error", (ev) => {
+          $("latency-pill").textContent = $("latency-pill").title = ev.payload;
+          $("settings-status").textContent = ev.payload;
+        });
         await listen("overlay-verdict", (ev) => {
           if (ev.payload) {
             renderVerdict(ev.payload);
@@ -619,7 +732,7 @@
         renderVerdict(await invoke("check_clipboard_now"));
         setPrimaryView("card");
       } catch (err) {
-        $("latency-pill").textContent = String(err);
+        $("latency-pill").textContent = $("latency-pill").title = String(err);
       }
     });
 
@@ -642,7 +755,9 @@
     });
     $("btn-equip-now").addEventListener("click", async () => {
       try {
-        renderState(await invoke("equip_last_item", { slotOverride: null }));
+        const next = await invoke("equip_last_item", { slotOverride: null });
+        pinnedCompare = null;
+        renderState(next);
         if (currentVerdict?.rawItemText) await evaluateText(currentVerdict.rawItemText);
       } catch (err) {
         $("verdict-reason").textContent = `Equip failed: ${err}`;
@@ -651,9 +766,15 @@
     $("btn-live-price").addEventListener("click", async () => {
       if (!currentVerdict?.rawItemText) return;
       renderLayer4({ ...currentVerdict.layer4Price, liveStatus: "loading" });
-      const res = await invoke("run_live_price_check", { rawText: currentVerdict.rawItemText });
-      currentVerdict.layer4Price = res;
-      renderLayer4(res);
+      const checked = currentVerdict;
+      try {
+        const price = await invoke("run_live_price_check", { rawText: checked.rawItemText });
+        if (checked !== currentVerdict) return;
+        checked.layer4Price = price;
+        renderLayer4(price);
+      } catch (error) {
+        if (checked === currentVerdict) renderLayer4({ ...checked.layer4Price, liveStatus: "error", liveError: String(error) });
+      }
     });
     $("btn-open-trade2").addEventListener("click", () => {
       if (currentVerdict?.layer4Price?.trade2Url) {
@@ -733,6 +854,7 @@
         if (slotEntry?.rawItem) await openCraftForText(slotEntry.rawItem);
       } else if (t.dataset.actChar) {
         renderState(await invoke("set_active_character", { id: t.dataset.actChar }));
+        if (currentVerdict?.rawItemText) await evaluateText(currentVerdict.rawItemText);
       } else if (t.dataset.refChar) {
         $("import-status").textContent = "Refreshing character (opening poe.ninja if needed)...";
         try {
@@ -768,13 +890,15 @@
     $("btn-save-settings").addEventListener("click", async () => {
       const nextSettings = {
         ...appState.settings,
-        checkHotkey: $("set-hotkey").value.trim() || "Alt+E",
+        copyButton: $("set-copy-button").value,
+        ocrEnabled: $("set-ocr").checked,
+        checkHotkey: $("set-hotkey").value.trim(),
         mouseHotkey: $("set-mouse-hotkey").value,
         league: $("set-league").value.trim() || "Conquerors of Wraeclast",
         mode: $("set-mode").value,
         combatSimTier: $("set-tier").value,
         priceCheckRollBufferPct: Number($("set-roll-buf").value || 0.85),
-        hoverOcrEnabled: $("set-hover-ocr").checked,
+        checkGameCopies: $("set-game-copies").checked,
         poe2FocusOnly: $("set-poe2-only").checked,
         autoDismissOnMove: $("set-auto-dismiss").checked,
         pobAutoWatch: $("set-pob-watch").checked,
@@ -783,8 +907,13 @@
         pobBuildsDir: $("set-pob-dir").value.trim(),
         tradeSyncPort: Number($("set-sync-port").value || 47821),
       };
-      renderState(await invoke("update_settings", { settings: nextSettings }));
-      $("settings-status").textContent = "Settings saved.";
+      try {
+        renderState(await invoke("update_settings", { settings: nextSettings }));
+        $("settings-status").textContent = "Settings saved.";
+      } catch (err) {
+        $("settings-status").textContent = String(err);
+      }
+      $("settings-status").scrollIntoView({ block: "nearest" });
     });
 
     $("btn-refresh-econ").addEventListener("click", async () => {

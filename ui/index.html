@@ -11,26 +11,26 @@
     <!-- Top drag bar: toggles between Compact Cursor Card and Collapsible Hub Drawer -->
     <header class="topbar">
       <div class="brand" data-tauri-drag-region>
-        <span class="brand-gem" data-tauri-drag-region></span>
+        <img class="brand-gem" src="icon32.png" width="19" height="19" alt="" draggable="false" data-tauri-drag-region />
         <span class="brand-title" data-tauri-drag-region>PoE Engine</span>
-        <span id="latency-pill" class="pill pill-muted" data-tauri-drag-region>Ready</span>
+        <span id="latency-pill" class="pill pill-muted" role="status" data-tauri-drag-region></span>
         <span id="zone-pill" class="pill pill-muted hidden" data-tauri-drag-region></span>
       </div>
       <div class="topbar-actions">
         <button id="btn-mode-card" class="tab-btn active" title="Compact Cursor Card (maps / vendors / Ritual)">Card</button>
         <button id="btn-mode-hub" class="tab-btn" title="Collapsible Hub Drawer (hideout / stash)">Hub</button>
         <button id="btn-pin" class="icon-btn" title="Pin: lock overlay at its current position and stop mouse-move auto-hide">Pin</button>
-        <button id="btn-dismiss" class="icon-btn" title="Hide overlay to tray (Esc; press Alt+E or click tray icon to reopen)">_</button>
-        <button id="btn-quit" class="icon-btn icon-close" title="Close PoE Engine Overlay">x</button>
+        <button id="btn-dismiss" class="icon-btn" aria-label="Hide to tray" title="Hide to tray (Esc)">−</button>
+        <button id="btn-quit" class="icon-btn icon-close" aria-label="Quit overlay" title="Quit overlay">×</button>
       </div>
     </header>
 
     <!-- Active character ribbon -->
     <div class="char-ribbon">
-      <label class="ribbon-label" for="active-char-select">Build:</label>
+      <label class="ribbon-label" for="active-char-select">Build</label>
       <select id="active-char-select" class="ribbon-select"></select>
       <button id="btn-goto-import" class="btn btn-sm btn-blue" title="Import your PoB2, pobb.in, or poe.ninja character">Import</button>
-      <button id="btn-check-clip" class="btn btn-sm btn-gold" title="Evaluate current clipboard item">Check Clip</button>
+      <button id="btn-check-clip" class="btn btn-sm btn-gold" title="Evaluate current clipboard item">Check clip</button>
     </div>
 
     <!-- ================================================================
@@ -38,21 +38,21 @@
          ================================================================ -->
     <main id="view-card" class="panel active">
       <div id="empty-card" class="empty-state">
-        <div class="empty-title">Press <kbd id="hotkey-hint">Alt+E</kbd> over any PoE2 item</div>
+        <div class="empty-title" id="hotkey-hint">Hover an item and press Ctrl+Alt+C</div>
         <p id="empty-card-sub" class="empty-sub">
-          Import your PoB2 share code, local PoB2 XML, pobb.in, or poe.ninja character to score upgrades and Combat Sim deltas. Offline Meta Value and Price Check work immediately even before importing.
+          Import a character to compare gear. Meta value and prices work without one.
         </p>
         <div class="empty-actions">
-          <button id="btn-empty-import" class="btn btn-gold">Import My Character</button>
-          <button id="btn-empty-clip" class="btn btn-ghost">Check Clipboard Item</button>
+          <button id="btn-empty-import" class="btn btn-gold">Import character</button>
+          <button id="btn-empty-clip" class="btn btn-ghost">Check clipboard</button>
         </div>
       </div>
 
       <!-- Pin-to-Compare 2-Item Comparison Bar -->
       <section id="compare-bar" class="compare-bar hidden">
         <div class="compare-head">
-          <span class="compare-title">2-Item Compare</span>
-          <button id="btn-clear-compare" class="btn btn-sm btn-ghost">Clear Pin</button>
+          <span class="compare-title">Compare items</span>
+          <button id="btn-clear-compare" class="btn btn-sm btn-ghost">Clear comparison</button>
         </div>
         <div id="compare-grid" class="compare-grid"></div>
       </section>
@@ -70,84 +70,96 @@
           </div>
           <div id="verdict-reason" class="verdict-reason"></div>
 
-          <!-- 1-Line Craft Hint + Craft Plan button -->
+          <!-- Layer 1: Active Character + Combat Sim -->
+          <section id="layer1-box" class="layer-box">
+            <div class="layer-title">
+              <span>Compared with</span>
+              <span id="l1-slot-pill" class="pill"></span>
+            </div>
+            <div class="metric-grid">
+              <div class="metric">
+                <div class="metric-label">Overall</div>
+                <div id="l1-comp" class="metric-val">+0.0%</div>
+              </div>
+              <div class="metric">
+                <div class="metric-label">DPS</div>
+                <div id="l1-dps" class="metric-val">+0.0%</div>
+              </div>
+              <div class="metric">
+                <div class="metric-label">EHP</div>
+                <div id="l1-ehp" class="metric-val">+0.0%</div>
+              </div>
+            </div>
+            <div id="l1-deltas" class="chip-row"></div>
+            <div id="l1-breakers" class="warning-list"></div>
+            <details id="l1-sim" class="sim-box" hidden>
+              <summary>
+                <strong id="sim-tier"></strong>
+                <span id="sim-changes" class="glance"></span>
+              </summary>
+              <table class="sim-table">
+                <thead><tr><th>Metric</th><th>Equipped</th><th>New</th><th>Change</th></tr></thead>
+                <tbody id="sim-rows"></tbody>
+              </table>
+              <div id="sim-info" class="item-meta"></div>
+            </details>
+            <details id="l1-exact" class="exact-note" hidden>
+              <summary>Estimate · Verify in PoB2</summary>
+              <div id="exact-reasons"></div>
+            </details>
+          </section>
+
           <div class="craft-hint-bar">
             <span id="craft-hint-text" class="craft-hint-text"></span>
-            <button id="btn-open-craft-plan" class="btn btn-sm btn-blue">Craft Plan</button>
+            <button id="btn-open-craft-plan" class="btn btn-sm btn-blue">Craft plan</button>
           </div>
 
           <div class="hero-actions">
-            <button id="btn-equip-now" class="btn btn-sm btn-green" title="Update your saved build in the overlay to this item (needed after swapping gear in-game)">Mark as Equipped</button>
-            <button id="btn-pin-compare" class="btn btn-sm btn-ghost">Pin to Compare</button>
-            <button id="btn-live-price" class="btn btn-sm btn-gold">Live Price</button>
-            <button id="btn-open-trade2" class="btn btn-sm btn-ghost">Trade2</button>
+            <button id="btn-equip-now" class="btn btn-sm btn-green" title="Update your saved build in the overlay to this item (needed after swapping gear in-game)">Mark equipped</button>
+            <button id="btn-pin-compare" class="btn btn-sm btn-ghost" title="Pin item for comparison">Compare</button>
+            <button id="btn-live-price" class="btn btn-sm btn-gold">Price</button>
+            <button id="btn-open-trade2" class="btn btn-sm btn-ghost">Trade ↗</button>
           </div>
-        </section>
-
-        <!-- Layer 1: Active Character + Combat Sim -->
-        <section id="layer1-box" class="layer-box">
-          <div class="layer-title">
-            <span>Layer 1: Active Character &amp; Combat Sim</span>
-            <span id="l1-slot-pill" class="pill"></span>
-          </div>
-          <div class="metric-grid">
-            <div class="metric">
-              <div class="metric-label">DPS</div>
-              <div id="l1-dps" class="metric-val">+0.0%</div>
-            </div>
-            <div class="metric">
-              <div class="metric-label">EHP</div>
-              <div id="l1-ehp" class="metric-val">+0.0%</div>
-            </div>
-            <div class="metric">
-              <div class="metric-label">Overall</div>
-              <div id="l1-comp" class="metric-val">+0.0%</div>
-            </div>
-          </div>
-          <div id="l1-deltas" class="chip-row"></div>
-          <div id="l1-breakers" class="warning-list"></div>
-          <div id="l1-sim" class="sim-box hidden"></div>
-          <div id="l1-exact" class="exact-note hidden"></div>
+          <div id="l4-live" class="live-price-box" role="status" hidden></div>
         </section>
 
         <!-- Exact Mod Breakdown (Ctrl+Alt+C Tiers + Roll Bars) -->
-        <section id="mods-box" class="layer-box">
-          <div class="layer-title">
-            <span>Affix Tiers &amp; Roll Ranges</span>
+        <details id="mods-box" class="layer-box">
+          <summary class="layer-title">
+            <span>Affixes</span>
             <span id="mods-affix-pill" class="pill pill-muted"></span>
-          </div>
+          </summary>
           <div id="mods-list" class="mods-list"></div>
-        </section>
+        </details>
 
         <!-- Layer 2: Alts & Guides -->
-        <section id="layer2-box" class="layer-box">
-          <div class="layer-title">
-            <span>Layer 2: Saved Alts &amp; Target Guides</span>
+        <details id="layer2-box" class="layer-box">
+          <summary class="layer-title">
+            <span>Alts &amp; guides</span>
             <span id="l2-pill" class="pill pill-muted"></span>
-          </div>
+          </summary>
           <div id="l2-content" class="layer-body"></div>
-        </section>
+        </details>
 
         <!-- Layer 3: Offline Meta Value -->
-        <section id="layer3-box" class="layer-box">
-          <div class="layer-title">
-            <span>Layer 3: Offline Meta Value</span>
+        <details id="layer3-box" class="layer-box">
+          <summary class="layer-title">
+            <span>Meta value</span>
             <span id="l3-pill" class="pill"></span>
-          </div>
+          </summary>
           <div id="l3-summary" class="layer-sub"></div>
           <div id="l3-builds" class="meta-list"></div>
-        </section>
+        </details>
 
         <!-- Layer 4: Non-OAuth Price Check -->
-        <section id="layer4-box" class="layer-box">
-          <div class="layer-title">
-            <span>Layer 4: Non-OAuth Price Check</span>
+        <details id="layer4-box" class="layer-box">
+          <summary class="layer-title">
+            <span>Price filters</span>
             <span id="l4-pill" class="pill pill-muted"></span>
-          </div>
+          </summary>
           <div id="l4-cached" class="layer-sub"></div>
-          <div id="l4-live" class="live-price-box"></div>
           <div id="l4-filters" class="chip-row"></div>
-        </section>
+        </details>
       </div>
     </main>
 
@@ -165,7 +177,7 @@
       <section id="hub-panel-weakest" class="hub-panel active">
         <div class="section-card">
           <div class="section-head-row">
-            <span class="section-head">Equipped Gear Ranked Weakest to Strongest</span>
+            <span class="section-head">Weakest first</span>
             <span id="weakest-count-pill" class="pill pill-muted"></span>
           </div>
           <div id="weakest-list" class="list-box"></div>
@@ -177,7 +189,7 @@
         <div id="craft-empty" class="empty-state">
           <div class="empty-title">PoE2 Craft Guide</div>
           <p class="empty-sub">
-            Click <strong>Craft Plan</strong> on any hovered item, or click <strong>Craft</strong> on any slot in Weakest Slots to inspect 3P/3S slots, guaranteed Rune/Quality gains, extracted mod-pool hit odds, and Craft vs Buy cost.
+            Select Craft on a slot or Craft plan on an item.
           </p>
         </div>
 
@@ -205,13 +217,13 @@
           </div>
 
           <div class="section-card">
-            <div class="section-head">Step-by-Step PoE2 Crafting Path</div>
+            <div class="section-head">Craft steps</div>
             <div id="craft-steps" class="list-box"></div>
           </div>
 
           <div class="section-card">
             <div class="section-head-row">
-              <span class="section-head">Mod Pool &amp; ilvl Hit Odds (ModItem Data)</span>
+              <span class="section-head">Estimated odds</span>
               <span id="craft-cost-pill" class="pill pill-muted"></span>
             </div>
             <div id="craft-odds" class="list-box"></div>
@@ -219,7 +231,7 @@
 
           <div class="section-card">
             <div class="section-head-row">
-              <span class="section-head">Craft vs Buy Sanity Check</span>
+              <span class="section-head">Craft or buy</span>
               <button id="btn-craft-buy-compare" class="btn btn-sm btn-gold">Compare on Trade2</button>
             </div>
             <div id="craft-vs-buy" class="layer-body"></div>
@@ -231,7 +243,7 @@
       <section id="hub-panel-chars" class="hub-panel">
         <!-- Import Character / Guide -->
         <div class="section-card">
-          <div class="section-head">Import Character / Alt / Target Guide</div>
+          <div class="section-head">Import</div>
           <input id="import-name" class="text-input" placeholder="Optional label (defaults to character name)" />
           <textarea id="import-input" class="code-box" rows="3" placeholder="Paste PoB2 share code, XML, https://pobb.in/..., or https://poe.ninja/... character URL"></textarea>
           <div class="btn-row">
@@ -254,22 +266,50 @@
         <!-- Game Awareness & Settings -->
         <div class="section-card">
           <div class="section-head-row">
-            <span class="section-head">Game Awareness, Hotkeys &amp; Sync</span>
+            <span class="section-head">Game &amp; hotkeys</span>
             <span id="client-log-pill" class="pill pill-muted">Client.txt</span>
           </div>
           <div id="game-status-line" class="layer-sub" style="margin-bottom:6px;"></div>
 
-          <div class="form-grid">
-            <label>Keyboard Hotkey (restart)
-              <input id="set-hotkey" class="text-input" />
-            </label>
-            <label>Mouse Side Hotkey
-              <select id="set-mouse-hotkey" class="text-input">
-                <option value="none">Disabled</option>
-                <option value="Mouse4">Mouse4 (Back)</option>
-                <option value="Mouse5">Mouse5 (Forward)</option>
+          <label class="check-row"><input id="set-game-copies" type="checkbox" /> Show item card on Ctrl+Alt+C in PoE2</label>
+          <div id="copy-controls" class="form-grid">
+            <label>Extra copy button
+              <select id="set-copy-button" class="text-input" aria-describedby="copy-note">
+                <option value="">None</option>
+                <option>F3</option>
+                <option>Mouse4</option>
+                <option>Mouse5</option>
+                <option>F2</option>
+                <option>F4</option>
+                <option>F5</option>
+                <option>F6</option>
+                <option>F7</option>
+                <option>F9</option>
+                <option>F10</option>
+                <option>F11</option>
+                <option>F12</option>
               </select>
             </label>
+            <div class="layer-sub" id="copy-note">Choose an unused button. Sends Ctrl+Alt+C once in PoE2.</div>
+          </div>
+          <label class="check-row"><input id="set-ocr" type="checkbox" /> Read tooltip with OCR</label>
+          <div id="ocr-controls">
+            <div class="form-grid">
+              <label>OCR mouse button
+                <select id="set-mouse-hotkey" class="text-input">
+                  <option value="none">None</option>
+                  <option value="Mouse4">Mouse4 (Back)</option>
+                  <option value="Mouse5">Mouse5 (Forward)</option>
+                </select>
+              </label>
+              <label>OCR keyboard shortcut
+                <input id="set-hotkey" class="text-input" placeholder="Optional, e.g. Alt+E" />
+              </label>
+            </div>
+            <label class="check-row"><input id="set-poe2-only" type="checkbox" /> Only use OCR in PoE2</label>
+          </div>
+
+          <div class="form-grid">
             <label>League
               <input id="set-league" class="text-input" />
             </label>
@@ -295,11 +335,9 @@
             </label>
           </div>
 
-          <label class="check-row"><input id="set-hover-ocr" type="checkbox" /> Enable Passive Hover OCR (Windows WinRT OCR on stationary PoE2 tooltips)</label>
-          <label class="check-row"><input id="set-poe2-only" type="checkbox" /> Gate hotkeys to Path of Exile 2 window focus</label>
           <label class="check-row"><input id="set-auto-dismiss" type="checkbox" /> Auto-dismiss cursor card when mouse moves away</label>
-          <label class="check-row"><input id="set-pob-watch" type="checkbox" /> Auto-watch local PoB2 XML folder for saved edits</label>
-          <label class="check-row"><input id="set-trade-sync" type="checkbox" /> Enable local PoEEngine-Trade sync bridge (127.0.0.1 only, restart)</label>
+          <label class="check-row"><input id="set-pob-watch" type="checkbox" /> Watch PoB2 builds for edits</label>
+          <label class="check-row"><input id="set-trade-sync" type="checkbox" /> Local Trade sync (experimental, restart)</label>
 
           <div class="form-grid">
             <label>Client.txt Path (optional)
@@ -320,15 +358,15 @@
             <button id="btn-save-settings" class="btn btn-sm btn-gold">Save Settings</button>
             <button id="btn-refresh-econ" class="btn btn-sm btn-ghost">Refresh Economy Cache</button>
           </div>
-          <div id="settings-status" class="status-line"></div>
+          <div id="settings-status" class="status-line" role="status"></div>
           <div id="engine-meta" class="meta-footer"></div>
         </div>
 
         <!-- Optional Paste Test Bench (collapsed by default) -->
-        <details class="section-card">
-          <summary class="section-head" style="cursor:pointer;margin-bottom:0;">Manual Item Paste Check (Ctrl+C / Ctrl+Alt+C)</summary>
+        <details class="section-card" id="paste-check">
+          <summary class="section-head" style="cursor:pointer;margin-bottom:0;">Paste item</summary>
           <div style="margin-top:8px;">
-            <textarea id="bench-input" class="code-box" rows="5" placeholder="Paste any PoE2 Ctrl+C or Ctrl+Alt+C item text here to inspect all 4 layers and Craft Guide..."></textarea>
+            <textarea id="bench-input" class="code-box" rows="5" placeholder="Paste copied item text (Ctrl+C or Ctrl+Alt+C)"></textarea>
             <div class="btn-row">
               <button id="btn-bench-eval" class="btn btn-sm btn-gold">Evaluate</button>
               <button id="btn-bench-craft" class="btn btn-sm btn-blue">Craft Plan</button>

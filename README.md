@@ -1,6 +1,6 @@
 # PoE Engine In-Game Upgrade Overlay (PoE2)
 
-A lightweight, 100% GGG ToS-safe Windows overlay for Path of Exile 2 that checks
+A Windows overlay for Path of Exile 2 that checks
 in-game drops, vendor items, Ritual rewards, and stash items for character
 upgrades, crafting paths, alt/guide fit, meta-build value, and trade pricing
 in under 1 ms locally.
@@ -8,13 +8,14 @@ in under 1 ms locally.
 ## Two-Part UI (Windowed Fullscreen, WS_EX_NOACTIVATE)
 
 1. **Compact Cursor Card (maps / vendors / Ritual):**
-   - 1-key exact `Ctrl+Alt+C` check (`Alt+E` or `Mouse4`/`Mouse5`, restores previous clipboard).
-   - Optional passive **Hover OCR** mode (see-through Windows screen capture via transient `WDA_EXCLUDEFROMCAPTURE` + built-in WinRT `Windows.Media.Ocr`) for zero-keypress glances without hiding the overlay from screenshots.
+   - Hover an item and press **Ctrl+Alt+C**. PoE2 copies advanced item text and the overlay checks it once. **Check clip** also checks a manually copied item.
+   - In **Game & hotkeys**, choose an optional **Extra copy button** (F2–F7, F9–F12, Mouse4 or Mouse5). Each press sends Ctrl+Alt+C once while PoE2 is in front. Like copying by hand, this replaces the clipboard.
+   - Enable **Read tooltip with OCR** for a single screenshot per press without changing the clipboard. OCR can miss hidden modifiers. Neither method scans passively. See [GGG’s overlay rules](https://www.pathofexile.com/developer/docs).
    - Displays 4-layer verdict, DPS/EHP + Combat Sim deltas, Prefix/Suffix Tier badges and roll bars, a **1-line craft hint + Craft Plan** button, **Pin-to-Compare** for 2 hovered items side-by-side, **Pin** lock-in-place, safe-corridor auto-dismiss, and 1-click **Mark as Equipped** local slot update.
 2. **Collapsible Hub Drawer (hideout / stash, matching Trade Copilot layout) with 3 tabs:**
    - **Weakest Slots:** Ranks equipped gear from weakest to strongest with both **Buy** (opens pre-filled B64Gzip weighted-sum Trade2 search in Chrome for Trade Copilot) and **Craft** (step-by-step from-scratch crafting plan for that slot, plus Finish for unfinished equipped rares).
    - **Craft Guide:** Opens from a hovered item (`Craft Plan`) or any slot in Weakest Slots. Shows visual 3 Prefix / 3 Suffix slots (2P/2S for Rare Jewels), guaranteed Quality + Rune/Soul Core gains, step-by-step PoE2 crafting path (Essence, Omen + Exalt, Desecrate, Fracture, Omen of Whittling / Recombinate, or Stop) powered by real extracted PoE2 mod pools + ilvl hit odds (`data/craft_pools.json`), and a Craft vs Buy sanity check.
-   - **Characters & Settings:** Active build + saved alts, Target Guides, local PoB2 XML folder scanner + auto-watch (checking both `Documents` and `OneDrive\Documents`), `pobb.in` / live `poe.ninja` WebView2 character import + 1-click Refresh, Hover OCR toggle, Keyboard + `Mouse4`/`Mouse5` hotkeys, live `Client.txt` watcher status (with Steam `libraryfolders.vdf` auto-discovery), economy cache refresh, and optional local sync bridge (`127.0.0.1`) with `PoEEngine-Trade`.
+   - **Characters & Settings:** Active build + saved alts, Target Guides, local PoB2 XML folder scanner + auto-watch (checking both `Documents` and `OneDrive\Documents`), `pobb.in` / live `poe.ninja` WebView2 character import + 1-click Refresh, Ctrl+Alt+C checks, optional copy and OCR shortcuts, live `Client.txt` watcher status (with Steam `libraryfolders.vdf` auto-discovery), economy cache refresh, and an experimental local profile bridge. To use the same gear in both apps, select **Copy PoB2 for overlay** in the Trade Copilot popup, then paste the code into **Import** in the overlay.
 
 ## 4-Layer Verdict + Non-OAuth Price Check
 

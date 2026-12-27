@@ -213,7 +213,7 @@ fn compute_pool_hit_odds(
     } else {
         &pool.suffix
     };
-    let eff_ilvl = if item_ilvl > 0 { item_ilvl } else { 82 };
+    if item_ilvl == 0 { return Vec::new(); }
 
     // Exclude groups already present on the item (approximate match by stat keywords)
     let available: Vec<&CraftPoolModGroup> = groups
@@ -244,8 +244,8 @@ fn compute_pool_hit_odds(
         .iter()
         .map(|g| {
             let any_pct = round1((g.total_weight as f64 / total_w) * 100.0);
-            let unlocked = eff_ilvl >= g.min_ilvl_t1;
-            let top2_w = if eff_ilvl >= g.min_ilvl_t2 {
+            let unlocked = item_ilvl >= g.min_ilvl_t1;
+            let top2_w = if item_ilvl >= g.min_ilvl_t2 {
                 g.top2_weight as f64
             } else {
                 0.0
@@ -278,6 +278,14 @@ fn compute_pool_hit_odds(
     rows.into_iter().take(4).map(|(_, r)| r).collect()
 }
 
+fn slots_known(item: &ParsedItem) -> bool {
+    item.has_advanced_mod_info && !item.unidentified
+        && item.open_prefixes.is_some() && item.open_suffixes.is_some()
+        && item.prefix_count.unwrap_or_default() + item.suffix_count.unwrap_or_default() > 0
+        && item.matched_lines.iter().all(|m| m.affix_slot.is_some()
+            || matches!(m.source, ModLineSource::Implicit | ModLineSource::Enchant | ModLineSource::Rune))
+}
+
 fn build_affix_slot_grid(item: &ParsedItem) -> (u8, Vec<AffixSlotDisplay>, Vec<AffixSlotDisplay>) {
     let is_jewel = item.item_class.to_ascii_lowercase().contains("jewel")
         || item.item_type.to_ascii_lowercase().contains("jewel");
@@ -296,7 +304,7 @@ fn build_affix_slot_grid(item: &ParsedItem) -> (u8, Vec<AffixSlotDisplay>, Vec<A
     let mut prefixes = Vec::new();
     let mut suffixes = Vec::new();
 
-    if item.has_advanced_mod_info {
+    if slots_known(item) {
         let mut seen_p_groups = Vec::new();
         let mut seen_s_groups = Vec::new();
         for ml in &item.matched_lines {
@@ -354,6 +362,17 @@ fn build_affix_slot_grid(item: &ParsedItem) -> (u8, Vec<AffixSlotDisplay>, Vec<A
                 }
             }
         }
+        // A header without a parsed mod still occupies a slot.
+        while prefixes.len() < item.prefix_count.unwrap_or_default() as usize {
+            prefixes.push(AffixSlotDisplay {
+                index: (prefixes.len() + 1) as u8,
+                side: "prefix".to_string(),
+                status: "filled".to_string(),
+                affix_name: String::new(),
+                line: "Unknown modifier".to_string(),
+                tier: None,
+            });
+        }
         while prefixes.len() < max_per_side as usize {
             prefixes.push(AffixSlotDisplay {
                 index: (prefixes.len() + 1) as u8,
@@ -361,6 +380,17 @@ fn build_affix_slot_grid(item: &ParsedItem) -> (u8, Vec<AffixSlotDisplay>, Vec<A
                 status: "open".to_string(),
                 affix_name: String::new(),
                 line: "Open Prefix Slot".to_string(),
+                tier: None,
+            });
+        }
+        // A header without a parsed mod still occupies a slot.
+        while suffixes.len() < item.suffix_count.unwrap_or_default() as usize {
+            suffixes.push(AffixSlotDisplay {
+                index: (suffixes.len() + 1) as u8,
+                side: "suffix".to_string(),
+                status: "filled".to_string(),
+                affix_name: String::new(),
+                line: "Unknown modifier".to_string(),
                 tier: None,
             });
         }
@@ -374,99 +404,43 @@ fn build_affix_slot_grid(item: &ParsedItem) -> (u8, Vec<AffixSlotDisplay>, Vec<A
                 tier: None,
             });
         }
-    } else {
-        // Standard Ctrl+C without Prefix/Suffix headers: display explicit mods cleanly as unknown side
-        let explicits: Vec<&poe2_paste::MatchedModLine> = item
-            .matched_lines
-            .iter()
-            .filter(|m| {
-                matches!(
-                    m.source,
-                    ModLineSource::Explicit
-                        | ModLineSource::Fractured
-                        | ModLineSource::Desecrated
-                        | ModLineSource::Crafted
-                )
-            })
-            .collect();
-        for (idx, ml) in explicits.iter().enumerate() {
-            let entry = AffixSlotDisplay {
-                index: ((idx % max_per_side as usize) + 1) as u8,
-                side: if idx < max_per_side as usize {
-                    "prefix"
-                } else {
-                    "suffix"
-                }
-                .to_string(),
-                status: "unknown".to_string(),
-                affix_name: "Use Ctrl+Alt+C for exact side".to_string(),
-                line: ml.raw_line.clone(),
-                tier: None,
-            };
-            if idx < max_per_side as usize {
-                prefixes.push(entry);
-            } else if suffixes.len() < max_per_side as usize {
-                suffixes.push(entry);
-            }
-        }
-        while prefixes.len() < max_per_side as usize {
-            prefixes.push(AffixSlotDisplay {
-                index: (prefixes.len() + 1) as u8,
-                side: "prefix".to_string(),
-                status: "unknown".to_string(),
-                affix_name: String::new(),
-                line: "Press Alt+E in-game for exact Prefix/Suffix slots".to_string(),
-                tier: None,
-            });
-        }
-        while suffixes.len() < max_per_side as usize {
-            suffixes.push(AffixSlotDisplay {
-                index: (suffixes.len() + 1) as u8,
-                side: "suffix".to_string(),
-                status: "unknown".to_string(),
-                affix_name: String::new(),
-                line: "Press Alt+E in-game for exact Prefix/Suffix slots".to_string(),
-                tier: None,
-            });
-        }
     }
-
     (max_per_side, prefixes, suffixes)
 }
 
 /// Generate a crisp 1-line craft hint shown right on the Compact Cursor Card.
 pub fn build_one_line_craft_hint(item: &ParsedItem, l1_craft_notes: &[String]) -> String {
     if item.corrupted || item.mirrored {
-        return "Corrupted / Mirrored: cannot craft further.".to_string();
+        return "Corrupted or mirrored · Cannot craft".to_string();
     }
     if matches!(item.rarity, ItemRarity::Unique | ItemRarity::Relic) {
         if !l1_craft_notes.is_empty() {
-            return format!("Guaranteed gain: {}.", l1_craft_notes.join(" + "));
+            return format!("Check {}", l1_craft_notes.join(" + "));
         }
-        return "Unique item: check sockets / quality / Divine roll.".to_string();
+        return "Check sockets, quality and Divine rolls".to_string();
     }
     let op = item.open_prefixes.unwrap_or(0);
     let os = item.open_suffixes.unwrap_or(0);
     let mut parts = Vec::new();
-    if !l1_craft_notes.is_empty() {
-        parts.push(l1_craft_notes.join(" + "));
-    }
-    if item.has_advanced_mod_info {
-        if op > 0 && os == 0 {
-            parts.push(format!("{} Open Prefix -> Omen Sinistral Exalt / Desecrate", op));
-        } else if os > 0 && op == 0 {
-            parts.push(format!("{} Open Suffix -> Omen Dextral Exalt / Desecrate", os));
-        } else if op > 0 && os > 0 {
-            parts.push(format!("{}P / {}S open -> Exalt / Omen slam", op, os));
-        } else {
-            parts.push("Full 6 mods -> Omen of Whittling or Stop".to_string());
+    // Open slots are already counted in the item header.
+    for note in l1_craft_notes {
+        if !note.contains(" open prefix") && !note.contains(" open suffix") {
+            parts.push(note.as_str());
         }
     }
-    if parts.is_empty() {
-        "Open Craft Guide for mod-pool odds and step-by-step recipe.".to_string()
-    } else {
-        parts.join(" | ")
+    if item.item_level == 0 || !slots_known(item) {
+        parts.push("Ctrl+Alt+C for craft details");
+    } else if item.item_level >= 72 {
+        parts.push(match (op > 0, os > 0) {
+            (true, false) => "Sinistral Exalt or Desecrate",
+            (false, true) => "Dextral Exalt or Desecrate",
+            (true, true) => "Exalt or Omen",
+            (false, false) => "Full · Whittle or stop",
+        });
+    } else if parts.is_empty() {
+        parts.push("Low item level");
     }
+    parts.join(" · ")
 }
 
 /// Build a full PoE2 Craft Guide plan for a hovered or equipped item.
@@ -491,7 +465,9 @@ pub fn build_craft_plan_for_item(
     let (_q, compare_buy_url, _sum, _f) =
         build_trade2_price_query(tbl, &item, &meta, league, 0.85);
 
-    let (guaranteed_gain_summary, g_dps, g_ehp, l1_notes) = if let Some(ref a) = l1 {
+    let (guaranteed_gain_summary, g_dps, g_ehp, l1_notes) = if item.corrupted || item.mirrored || item.unidentified {
+        (None, 0.0, 0.0, Vec::new())
+    } else if let Some(ref a) = l1 {
         if let Some(ref cp) = a.craft_potential {
             (
                 Some(format!(
@@ -515,7 +491,11 @@ pub fn build_craft_plan_for_item(
     let craftable = !item.corrupted
         && !item.mirrored
         && !matches!(item.rarity, ItemRarity::Unique | ItemRarity::Relic);
-    let ilvl_warning = if item.item_level > 0 && item.item_level < 75 {
+    let incomplete = item.item_level == 0 || item.unidentified
+        || (matches!(item.rarity, ItemRarity::Rare | ItemRarity::Magic) && !slots_known(&item));
+    let ilvl_warning = if item.item_level == 0 {
+        Some("Unknown item level".to_string())
+    } else if item.item_level < 75 {
         Some(format!(
             "Item Level {} is below 75 (T1 endgame mods unlock at ilvl {}-{}). Avoid heavy Omen/Divine investment.",
             item.item_level,
@@ -538,8 +518,11 @@ pub fn build_craft_plan_for_item(
         .collect();
 
     let mut target_hit_odds = Vec::new();
-    let op = item.open_prefixes.unwrap_or(if item.has_advanced_mod_info { 0 } else { 1 });
-    let os = item.open_suffixes.unwrap_or(if item.has_advanced_mod_info { 0 } else { 1 });
+    let (op, os) = if craftable && !incomplete {
+        (item.open_prefixes.unwrap_or(0), item.open_suffixes.unwrap_or(0))
+    } else {
+        (0, 0)
+    };
     if op > 0 {
         target_hit_odds.extend(compute_pool_hit_odds(
             &pool,
@@ -586,7 +569,7 @@ pub fn build_craft_plan_for_item(
                 steps.push(CraftStep {
                     step_num: 1,
                     action: "Quality/Runes".to_string(),
-                    title: "Apply 20% Quality + optimal Runes / Soul Cores first".to_string(),
+                    title: l1_notes.join(" + "),
                     detail: gsum.clone(),
                     est_cost: "3-8 Ex".to_string(),
                 });
@@ -594,8 +577,23 @@ pub fn build_craft_plan_for_item(
             }
         }
 
-        // Step 2: Normal / Magic upgrade path via Essence
-        if matches!(item.rarity, ItemRarity::Normal | ItemRarity::Magic) {
+        if incomplete {
+            steps.push(CraftStep {
+                step_num: (steps.len() + 1) as u8,
+                action: "Verify".to_string(),
+                title: "Check item level and affix slots".to_string(),
+                detail: "Copy the identified item in PoE2 with Ctrl+Alt+C, then Check clip.".to_string(),
+                est_cost: String::new(),
+            });
+        } else if item.item_level < 72 {
+            steps.push(CraftStep {
+                step_num: (steps.len() + 1) as u8,
+                action: "Stop".to_string(),
+                title: "Save currency for a higher-level base".to_string(),
+                detail: String::new(),
+                est_cost: String::new(),
+            });
+        } else if matches!(item.rarity, ItemRarity::Normal | ItemRarity::Magic) {
             let ess = target_hit_odds
                 .first()
                 .and_then(|r| r.essence_hint.as_deref())
@@ -672,7 +670,7 @@ pub fn build_craft_plan_for_item(
                     steps.push(CraftStep {
                         step_num: (steps.len() + 1) as u8,
                         action: "Annul/Whittle".to_string(),
-                        title: "Full 6 mods: Omen of Whittling + Chaos Orb (replaces lowest-ilvl mod)".to_string(),
+                        title: "Full affixes: Omen of Whittling + Chaos Orb (replaces lowest-ilvl mod)".to_string(),
                         detail: "Only use Omen of Whittling when 4-5 mods are T1/T2 and one low-ilvl dead mod is holding the item back.".to_string(),
                         est_cost: "~1.5-3 Div".to_string(),
                     });
@@ -688,7 +686,7 @@ pub fn build_craft_plan_for_item(
                 }
             }
 
-            if !item.desecrated && (op == 1 || os == 1) && item.item_level >= 75 {
+            if !item.desecrated && op + os == 1 && item.item_level >= 75 {
                 steps.push(CraftStep {
                     step_num: (steps.len() + 1) as u8,
                     action: "Desecrate".to_string(),
@@ -714,7 +712,9 @@ pub fn build_craft_plan_for_item(
             "UNCRAFTABLE".to_string(),
             "Item cannot be modified further. Compare directly on Trade2.".to_string(),
         )
-    } else if item.item_level > 0 && item.item_level < 72 {
+    } else if incomplete {
+        ("CHECK_ITEM".to_string(), "Verify the item before spending currency.".to_string())
+    } else if item.item_level < 72 {
         (
             "STOP_AND_BUY".to_string(),
             "Low ilvl base: apply cheap Quality/Runes only, then buy an ilvl 78-82 upgrade on Trade2.".to_string(),
@@ -730,7 +730,7 @@ pub fn build_craft_plan_for_item(
     } else if meta.score_100 >= 70 && op == 0 && os == 0 {
         (
             "STOP_AND_SELL".to_string(),
-            "Already strong 6-mod meta rare. Sell as-is instead of risking expensive Omen rerolls.".to_string(),
+            "Already strong full-affix meta rare. Sell as-is instead of risking expensive Omen rerolls.".to_string(),
         )
     } else {
         (

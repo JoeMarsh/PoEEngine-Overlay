@@ -4,6 +4,7 @@
 
 pub mod alt_guide;
 pub mod client_log;
+mod copy_button;
 pub mod craft_guide;
 pub mod evaluator;
 pub mod hover_ocr;
@@ -26,7 +27,7 @@ use serde::{Deserialize, Serialize};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 use crate::alt_guide::evaluate_alts_and_guides;
 use crate::client_log::{
@@ -56,8 +57,8 @@ use crate::price_check::{
 use crate::trade_sync::{spawn_trade_sync_server, SyncSnapshotPayload, SyncStore};
 use crate::weakest_slots::{rank_weakest_slots, WeakestSlotEntry};
 use crate::win_overlay::{
-    apply_no_activate_style, capture_item_via_ctrl_alt_c, get_cursor_pos, get_window_rect,
-    hide_window_native, is_mouse_side_button_down, is_poe2_foreground, is_window_visible_native,
+    apply_no_activate_style, get_cursor_pos, get_window_rect,
+    hide_window_native, is_mouse_side_button_down, verified_game_foreground, is_window_visible_native,
     open_url_in_browser, read_clipboard_text, set_click_through, should_auto_dismiss_overlay,
     show_window_no_activate, show_window_no_activate_in_place, smart_position_for_window_avoiding,
     start_native_window_drag, ScreenPoint, WorkRect,
@@ -107,7 +108,6 @@ pub struct AppState {
     pub overlay_pinned: Arc<AtomicBool>,
     pub overlay_card_visible: Arc<AtomicBool>,
     pub last_check_cursor: Arc<Mutex<Option<ScreenPoint>>>,
-    pub ocr_wait_for_move: Arc<AtomicBool>,
     pub data_dir: PathBuf,
 }
 
@@ -185,7 +185,6 @@ impl AppState {
             overlay_pinned: Arc::new(AtomicBool::new(initial_pinned)),
             overlay_card_visible: Arc::new(AtomicBool::new(false)),
             last_check_cursor: Arc::new(Mutex::new(None)),
-            ocr_wait_for_move: Arc::new(AtomicBool::new(false)),
             data_dir,
         }
     }
@@ -637,6 +636,20 @@ fn get_overlay_state(state: State<'_, AppState>) -> OverlayStateView {
     state.snapshot_view()
 }
 
+// The shared PoB parser accepts bare item names and defaults them to Rare.
+// Only a structured game/Trade or PoB copy can replace the last clipboard result.
+fn is_item_copy(text: &str) -> bool {
+    let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty()).peekable();
+    if lines.peek().is_some_and(|l| l.starts_with("Item Class:")) {
+        lines.next();
+    }
+    let Some(rarity) = lines.next().and_then(|l| l.strip_prefix("Rarity:")) else {
+        return false;
+    };
+    if rarity.trim().is_empty() { return false; }
+    lines.find(|l| *l != "--------").is_some_and(|l| !l.contains("://") && !l.starts_with("Item Level:"))
+}
+
 #[tauri::command]
 fn check_item_text(
     raw_text: String,
@@ -685,8 +698,8 @@ fn check_item_text(
 #[tauri::command]
 fn check_clipboard_now(state: State<'_, AppState>) -> Result<OverlayVerdict, String> {
     let raw = read_clipboard_text()
-        .filter(|s| !s.trim().is_empty())
-        .ok_or_else(|| "Clipboard is empty or does not contain text.".to_string())?;
+        .filter(|s| is_item_copy(s))
+        .ok_or_else(|| "Copy an item first".to_string())?;
     check_item_text(raw, Some(true), Some("clipboard".to_string()), state)
 }
 
@@ -759,7 +772,12 @@ async fn run_live_price_check(
             d.settings.chaos_per_divine,
         )
     };
-    let parsed = parse_clipboard_item(&state.table, &raw_text);
+    let mut parsed = parse_clipboard_item(&state.table, &raw_text);
+    if state.last_verdict.read().ok().is_some_and(|last| {
+        last.as_ref().is_some_and(|v| v.check_source == "ocr" && v.raw_item_text == raw_text)
+    }) {
+        crate::hover_ocr::reconcile_ocr_header_stats(&state.table, &raw_text, &mut parsed);
+    }
     let meta = score_meta_value(&state.table, &parsed, &state.meta_catalog);
     let (query, url, summary, filters) =
         build_trade2_price_query(&state.table, &parsed, &meta, &league, roll_buf);
@@ -853,6 +871,9 @@ fn equip_last_item(
         .layer1_active
         .as_ref()
         .ok_or_else(|| "Import or select an active character first.".to_string())?;
+    if l1.build_breakers.iter().any(|w| w.code.starts_with("req_")) {
+        return Err("Item requirements not met.".to_string());
+    }
     let slot = slot_override
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| l1.matched_slot.clone());
@@ -863,6 +884,9 @@ fn equip_last_item(
     {
         let mut d = state.data.write().map_err(|_| "Lock failed".to_string())?;
         let active_id = d.active_build_id.clone();
+        if l1.build_id != active_id {
+            return Err("Build changed. Check the item again.".to_string());
+        }
         if let Some(prof) = d.profiles.iter_mut().find(|p| p.id == active_id) {
             equip_item_locally(
                 prof,
@@ -1387,9 +1411,13 @@ fn delete_guide(id: String, state: State<'_, AppState>) -> Result<OverlayStateVi
 
 #[tauri::command]
 fn update_settings(
+    app: AppHandle,
     settings: OverlaySettings,
     state: State<'_, AppState>,
 ) -> Result<OverlayStateView, String> {
+    validate_buttons(&settings)?;
+    let previous = state.data.read().map_err(|_| "Lock failed")?.settings.clone();
+    configure_ocr(&app, Some(&previous), &settings)?;
     {
         let mut d = state.data.write().map_err(|_| "Lock failed".to_string())?;
         d.settings = settings.clone();
@@ -1428,7 +1456,6 @@ fn set_hub_mode(in_hub: bool, app: AppHandle, state: State<'_, AppState>) {
 #[tauri::command]
 fn dismiss_overlay_card(app: AppHandle, state: State<'_, AppState>) {
     state.overlay_card_visible.store(false, Ordering::Relaxed);
-    state.ocr_wait_for_move.store(true, Ordering::Relaxed);
     if let Some(win) = app.get_webview_window("main") {
         #[cfg(windows)]
         if let Ok(hwnd) = win.hwnd() {
@@ -1496,7 +1523,7 @@ fn dispatch_captured_item(
             &d.guides,
             &d.settings,
             zone_tier.as_deref(),
-            source != "ocr", // OCR glance skips combat sim for ultra-snappy hover, Alt+E runs full sim
+            true,
             source,
         )
     };
@@ -1532,29 +1559,126 @@ fn dispatch_captured_item(
     }
 }
 
-fn trigger_hotkey_item_check(app: &AppHandle) {
+fn read_tooltip(app: &AppHandle) -> Option<(String, WorkRect)> {
     let state = app.state::<AppState>();
-    let poe2_only = state
-        .data
-        .read()
-        .map(|d| d.settings.poe2_focus_only)
-        .unwrap_or(true);
-    if poe2_only && !is_poe2_foreground() {
+    let start = get_cursor_pos();
+    let (overlay_hwnd, exclude_rect) = app
+        .get_webview_window("main")
+        .map(|win| {
+            #[cfg(windows)]
+            {
+                if let Ok(h) = win.hwnd() {
+                    let raw_h = h.0 as isize;
+                    if is_window_visible_native(raw_h) {
+                        return (Some(raw_h), get_window_rect(raw_h));
+                    }
+                }
+                (None, None)
+            }
+            #[cfg(not(windows))]
+            {
+                let _ = win;
+                (None, None)
+            }
+        })
+        .unwrap_or((None, None));
+    let captured = capture_and_ocr_near_cursor(&state.table, overlay_hwnd, exclude_rect)?;
+    let end = get_cursor_pos();
+    // Discard a result if the player moved on while OCR was running.
+    if (start.x - end.x).abs() > 12 || (start.y - end.y).abs() > 12 {
+        return None;
+    }
+    Some(captured)
+}
+
+fn validate_buttons(settings: &OverlaySettings) -> Result<(), String> {
+    let extra = &settings.copy_button;
+    if settings.check_game_copies && !extra.is_empty() {
+        if copy_button::button_code(extra).is_none() {
+            return Err("Choose a listed copy button.".into());
+        }
+        let same_keyboard = ocr_shortcut(settings)?.is_some_and(|key| {
+            extra.parse::<Shortcut>().ok() == Some(key)
+        });
+        if same_keyboard || (settings.ocr_enabled && extra == &settings.mouse_hotkey) {
+            return Err("Choose different buttons for copying and OCR.".into());
+        }
+    }
+    Ok(())
+}
+
+fn ocr_shortcut(settings: &OverlaySettings) -> Result<Option<Shortcut>, String> {
+    if !settings.ocr_enabled {
+        return Ok(None);
+    }
+    let key = settings.check_hotkey.trim();
+    if key.is_empty() {
+        return match settings.mouse_hotkey.as_str() {
+            "Mouse4" | "Mouse5" => Ok(None),
+            _ => Err("Choose a mouse button or keyboard shortcut for OCR.".into()),
+        };
+    }
+    let shortcut: Shortcut = key.parse().map_err(|_| "Invalid OCR shortcut. Try F8 or Alt+E.")?;
+    if shortcut.key == Code::KeyC && shortcut.mods.contains(Modifiers::CONTROL) {
+        return Err("Ctrl+C and Ctrl+Alt+C are reserved for copying items.".into());
+    }
+    Ok(Some(shortcut))
+}
+
+// Only OCR uses a registered shortcut. Let the native copy chord reach the game.
+fn configure_ocr(app: &AppHandle, previous: Option<&OverlaySettings>, next: &OverlaySettings) -> Result<(), String> {
+    let old = previous.and_then(|s| ocr_shortcut(s).ok().flatten());
+    let new = ocr_shortcut(next)?;
+    if old == new {
+        return Ok(());
+    }
+    let manager = app.global_shortcut();
+    if let Some(key) = new {
+        let held = AtomicBool::new(false);
+        manager.on_shortcut(key, move |app, _, ev| {
+            let down = ev.state() == ShortcutState::Pressed;
+            if !held.swap(down, Ordering::Relaxed) && down {
+                let handle = app.clone();
+                std::thread::spawn(move || trigger_ocr_check(&handle));
+            }
+        }).map_err(|_| "OCR shortcut unavailable. Choose another key.")?;
+    }
+    if let Some(key) = old {
+        if manager.is_registered(key) && manager.unregister(key).is_err() {
+            if let Some(key) = new {
+                let _ = manager.unregister(key);
+            }
+            return Err("Could not release the previous OCR shortcut.".into());
+        }
+    }
+    Ok(())
+}
+
+fn trigger_ocr_check(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let Ok(data) = state.data.read() else { return };
+    let enabled = data.settings.ocr_enabled;
+    let poe2_only = data.settings.poe2_focus_only;
+    drop(data);
+    if !enabled || (poe2_only && !verified_game_foreground()) {
         return;
     }
-    if let Ok(txt) = capture_item_via_ctrl_alt_c() {
-        dispatch_captured_item(app, txt, "hotkey", None);
+    let seq = win_overlay::clipboard_sequence();
+    if let Some((txt, rect)) = read_tooltip(app) {
+        if (!poe2_only || verified_game_foreground()) && seq == win_overlay::clipboard_sequence() {
+            dispatch_captured_item(app, txt, "ocr", Some(rect));
+        }
     }
 }
 
 pub fn run() {
     let app_state = AppState::new();
-    let (sync_enabled, sync_port, hotkey_str) = {
+    let (sync_enabled, sync_port, startup_settings) = {
         let d = app_state.data.read().unwrap();
         (
             d.settings.trade_sync_enabled,
             d.settings.trade_sync_port,
-            d.settings.check_hotkey.clone(),
+            d.settings.clone(),
         )
     };
 
@@ -1582,7 +1706,7 @@ pub fn run() {
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&menu)
-                .tooltip("PoE Engine Overlay (PoE2) - Alt+E to check item")
+                .tooltip("PoE Engine Overlay (PoE2)")
                 .on_menu_event(|app_handle, ev| match ev.id().as_ref() {
                     "show" => {
                         let st = app_handle.state::<AppState>();
@@ -1599,7 +1723,7 @@ pub fn run() {
                         }
                     }
                     "check_clip" => {
-                        if let Some(raw) = read_clipboard_text() {
+                        if let Some(raw) = read_clipboard_text().filter(|s| is_item_copy(s)) {
                             if let Some(win) = app_handle.get_webview_window("main") {
                                 #[cfg(windows)]
                                 if let Ok(hwnd) = win.hwnd() {
@@ -1641,16 +1765,11 @@ pub fn run() {
             }
             let _ = tray_builder.build(app);
 
-            // Global keyboard hotkey (default: Alt+E)
-            let handle_for_hk = app.handle().clone();
-            let _ = app
-                .global_shortcut()
-                .on_shortcut(hotkey_str.as_str(), move |_app, _sc, ev| {
-                    if ev.state() == ShortcutState::Pressed {
-                        let h = handle_for_hk.clone();
-                        std::thread::spawn(move || trigger_hotkey_item_check(&h));
-                    }
-                });
+            if let Err(message) = validate_buttons(&startup_settings).and_then(|_| configure_ocr(app.handle(), None, &startup_settings)) {
+                // A conflicting global shortcut must not prevent startup or native copy.
+                eprintln!("{message}");
+                app.state::<AppState>().data.write().unwrap().settings.ocr_enabled = false;
+            }
 
             // Phase 2: Read-only Client.txt watcher (auto level-up + zone/sim tier switching)
             let h_log_res = app.handle().clone();
@@ -1768,30 +1887,30 @@ pub fn run() {
             // Phase 2 + Phase 3 unified watcher thread:
             // - Auto-dismiss overlay card on mouse move when unpinned
             // - Mouse4 / Mouse5 read-only edge-triggered hotkey check (PoE2 focused only)
-            // - Optional Passive Hover OCR dwell capture (opt-in only, PoE2 focused only)
+            // - Optional one-shot check on the player’s Ctrl+Alt+C chord
             let handle_watch = app.handle().clone();
             std::thread::spawn(move || {
                 let mut prev_mouse_down = false;
-                let mut dwell_anchor = get_cursor_pos();
-                let mut dwell_since = Instant::now();
-                let mut last_ocr_hash = String::new();
+                let mut gate = copy_button::CopyGate::default();
+                let mut binding = (0, 0);
+                let mut watch_copy = true;
 
                 loop {
-                    std::thread::sleep(Duration::from_millis(65));
+                    std::thread::sleep(Duration::from_millis(if watch_copy { 12 } else { 65 }));
                     let st = handle_watch.state::<AppState>();
-                    let (auto_dismiss, max_dist, mouse_btn, hover_ocr, dwell_ms) = st
+                    let (auto_dismiss, max_dist, mouse_btn, check_copies, mapped_key) = st
                         .data
                         .read()
                         .map(|d| {
                             (
                                 d.settings.auto_dismiss_on_move,
                                 d.settings.auto_dismiss_distance_px,
-                                d.settings.mouse_hotkey.clone(),
-                                d.settings.hover_ocr_enabled,
-                                d.settings.hover_ocr_dwell_ms,
+                                if d.settings.ocr_enabled { d.settings.mouse_hotkey.clone() } else { String::new() },
+                                d.settings.check_game_copies,
+                                copy_button::button_code(&d.settings.copy_button).unwrap_or(0),
                             )
                         })
-                        .unwrap_or((true, 140, "none".to_string(), false, 380));
+                        .unwrap_or((true, 140, "none".to_string(), false, 0));
 
                     let cur = get_cursor_pos();
 
@@ -1828,63 +1947,34 @@ pub fn run() {
                         }
                     }
 
-                    // 2. Optional Mouse4 / Mouse5 check hotkey (read-only edge check, PoE2 focused)
-                    if mouse_btn != "none" && !mouse_btn.is_empty() {
+                    // 2. Optional Mouse4 / Mouse5 check hotkey (edge only, trigger_ocr_check applies focus setting)
+                    {
                         let down = is_mouse_side_button_down(&mouse_btn);
-                        if down && !prev_mouse_down && is_poe2_foreground() {
+                        if down && !prev_mouse_down {
                             let h = handle_watch.clone();
-                            std::thread::spawn(move || trigger_hotkey_item_check(&h));
+                            std::thread::spawn(move || trigger_ocr_check(&h));
                         }
                         prev_mouse_down = down;
                     }
 
-                    // 3. Optional Passive Hover OCR mode (dwell trigger, PoE2 focused)
-                    if hover_ocr && is_poe2_foreground() {
-                        let dx = (cur.x - dwell_anchor.x).abs();
-                        let dy = (cur.y - dwell_anchor.y).abs();
-                        if dx > 12 || dy > 12 {
-                            dwell_anchor = cur;
-                            dwell_since = Instant::now();
-                            last_ocr_hash.clear();
-                            st.ocr_wait_for_move.store(false, Ordering::Relaxed);
-                        } else if !st.ocr_wait_for_move.load(Ordering::Relaxed)
-                            && dwell_since.elapsed() >= Duration::from_millis(dwell_ms.max(200))
-                            && last_ocr_hash.is_empty()
-                        {
-                            let (overlay_hwnd, exclude_rect) = handle_watch
-                                .get_webview_window("main")
-                                .map(|win| {
-                                    #[cfg(windows)]
-                                    {
-                                        if let Ok(h) = win.hwnd() {
-                                            let raw_h = h.0 as isize;
-                                            if is_window_visible_native(raw_h) {
-                                                return (Some(raw_h), get_window_rect(raw_h));
-                                            }
-                                        }
-                                        (None, None)
-                                    }
-                                    #[cfg(not(windows))]
-                                    {
-                                        let _ = win;
-                                        (None, None)
-                                    }
-                                })
-                                .unwrap_or((None, None));
-                            if let Some((ocr_text, tooltip_rect)) =
-                                capture_and_ocr_near_cursor(&st.table, overlay_hwnd, exclude_rect)
-                            {
-                                last_ocr_hash = ocr_text.clone();
-                                dispatch_captured_item(
-                                    &handle_watch,
-                                    ocr_text,
-                                    "ocr",
-                                    Some(tooltip_rect),
-                                );
-                            } else {
-                                // Back off briefly so we do not hammer OCR when hovering empty ground
-                                dwell_since = Instant::now();
-                            }
+                    watch_copy = check_copies;
+                    copy_button::refresh(&handle_watch, &mut binding, if check_copies { mapped_key } else { 0 });
+                    let mapped = copy_button::take_copy();
+                    if !check_copies {
+                        gate = copy_button::CopyGate::default();
+                        continue;
+                    }
+                    // Sample the sequence first so a keydown between the two
+                    // samples cannot silently become the next copy's baseline.
+                    let seq = win_overlay::clipboard_sequence();
+                    let down = win_overlay::advanced_copy_down();
+                    let focused = (mapped.is_none() && !gate.needs_focus_check(down))
+                        || verified_game_foreground();
+                    if gate.poll(Instant::now(), down, focused, seq, mapped) {
+                        if let Some(text) = win_overlay::read_game_copy(seq).filter(|s| is_item_copy(s)) {
+                            dispatch_captured_item(&handle_watch, text, "hotkey", None);
+                        } else {
+                            let _ = handle_watch.emit("copy-button-error", "Item not read. Try Check clip.");
                         }
                     }
                 }
@@ -1946,6 +2036,60 @@ mod tests {
         let econ = EconomyCache::default();
         let prof = sample_starter_profile();
         (tbl, meta, pools, econ, prof)
+    }
+
+    #[test]
+    fn unrelated_clipboard_text_is_not_gear() {
+        for bad in ["", "https://example.org", "some notes", "Rarity: Rare\n--------", "Item Class: Boots"] {
+            assert!(!is_item_copy(bad));
+        }
+        assert!(is_item_copy("Item Class: Boots\r\nRarity: Rare\r\nExample\r\nMail Sabatons"));
+        assert!(is_item_copy("Rarity: RARE\nExample\nZealot Bow"));
+        assert!(is_item_copy("Item Class: Currency\nRarity: Currency\nRegal Orb"));
+    }
+
+    #[test]
+    fn incomplete_copies_never_invent_affix_space_or_mod_odds() {
+        let (tbl, meta, pools, econ, prof) = load_test_fixtures();
+        let base = "Item Class: Bows\nRarity: Rare\nStorm Song\nZealot Bow\n--------\n";
+        let mods = "76% increased Physical Damage\n+155 to Accuracy Rating\nAdds 25 to 48 Physical Damage\n26% increased Attack Speed\n+25 to Dexterity\n+10% to Fire Resistance";
+        for level in ["", "Item Level: 82\n--------\n"] {
+            let raw = format!("{base}{level}{mods}");
+            let plan = build_craft_plan_for_item(&tbl, &pools, &meta, &econ, &raw,
+                Some(&prof), "Standard", "balanced");
+            assert_eq!(plan.craft_verdict, "CHECK_ITEM");
+            assert!(plan.prefixes.is_empty() && plan.suffixes.is_empty());
+            assert!(plan.target_hit_odds.is_empty());
+            assert!(plan.steps.iter().all(|s| matches!(s.action.as_str(), "Verify" | "Quality/Runes")));
+        }
+        let raw = format!("{base}{{ Prefix Modifier \"Flaring\" (Tier: 1) }}\nAdds 25 to 48 Physical Damage");
+        let plan = build_craft_plan_for_item(&tbl, &pools, &meta, &econ, &raw,
+            Some(&prof), "Standard", "balanced");
+        assert_eq!(plan.item_level, 0);
+        assert!(plan.target_hit_odds.is_empty());
+        assert_eq!(plan.craft_verdict, "CHECK_ITEM");
+    }
+
+    #[test]
+    fn tooltip_requirements_damage_and_price_match_visible_headers() {
+        let (tbl, meta, _, _, _) = load_test_fixtures();
+        let lines = ["Storm Song", "FORGE MAUL", "TWO HAND MACE",
+            "REQUIRES: LEVEL 45 8O STR 12 DEX", "PHYSICAL DAMAGE : 39−53",
+            "ELEMENTAL DAMAGE: 4-5, 8-13", "COLD DAMAGE: 8-13",
+            "ATTACKS PER SECOND: 1.16", "+12 TO STRENGTH"].map(String::from);
+        let raw = reconstruct_ocr_item_text(&tbl, &lines, "Rare").unwrap();
+        assert!(!raw.contains("Fire Damage"));
+        let mut item = parse_clipboard_item(&tbl, &raw);
+        crate::hover_ocr::reconcile_ocr_header_stats(&tbl, &raw, &mut item);
+        assert_eq!(item.requirements.level, 45);
+        assert_eq!(item.requirements.str_req, 80);
+        assert_eq!(item.requirements.dex_req, 12);
+        assert_eq!(item.item_level, 0);
+        assert!((item.weapon_data.as_ref().unwrap().total_dps - 70.76).abs() < 0.1);
+        let score = score_meta_value(&tbl, &item, &meta);
+        let (query, _, _, _) = build_trade2_price_query(&tbl, &item, &score, "Standard", 0.85);
+        assert_eq!(query["filters"]["equipment_filters"]["filters"]["dps"]["min"].as_f64(), Some(60.0));
+        assert!(reconstruct_ocr_item_text(&tbl, &lines[..4], "Rare").is_none());
     }
 
     #[test]
@@ -2045,6 +2189,10 @@ Adds 25(20-27) to 48(41-52) Physical Damage
             .expect("combat sim");
         assert_eq!(sim.tier_label, "T15");
         assert!(sim.maps_per_hour > 0.0);
+        assert!(sim.base_maps_per_hour > 0.0);
+        assert_eq!(sim.boss_ttk_valid, sim.base_boss_kill_pct > 0.0 && sim.boss_kill_pct > 0.0);
+        assert!((sim.maps_per_hour - sim.base_maps_per_hour - sim.d_maps_per_hour).abs() < 0.11);
+        assert!(!sim_v.craft_hint.contains("open prefix"));
         println!("Warm 4-layer + poe2_sim latency: {:.3} ms (sim {:.3} ms)", sim_v.total_local_ms, sim.elapsed_ms);
     }
 

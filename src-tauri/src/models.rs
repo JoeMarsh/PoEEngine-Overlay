@@ -267,10 +267,12 @@ pub struct OverlaySettings {
     pub auto_dismiss_on_move: bool,
     #[serde(default = "default_dismiss_px")]
     pub auto_dismiss_distance_px: i32,
+    #[serde(default = "default_true")]
+    pub check_game_copies: bool,
     #[serde(default)]
-    pub hover_ocr_enabled: bool,
-    #[serde(default = "default_ocr_dwell")]
-    pub hover_ocr_dwell_ms: u64,
+    pub copy_button: String, // empty = native Ctrl+Alt+C only
+    #[serde(default)]
+    pub ocr_enabled: bool,
     #[serde(default)]
     pub client_log_path: String,
     #[serde(default = "default_true")]
@@ -291,14 +293,13 @@ pub struct OverlaySettings {
     pub pob_builds_dir: String,
 }
 
-fn default_hotkey() -> String { "Alt+E".to_string() }
-fn default_mouse_hotkey() -> String { "none".to_string() }
+fn default_hotkey() -> String { String::new() }
+fn default_mouse_hotkey() -> String { "Mouse4".to_string() }
 fn default_mode() -> String { "balanced".to_string() }
 fn default_tier() -> String { "auto".to_string() }
 fn default_league() -> String { DEFAULT_LEAGUE.to_string() }
 fn default_true() -> bool { true }
 fn default_dismiss_px() -> i32 { 140 }
-fn default_ocr_dwell() -> u64 { 380 }
 fn default_roll_buffer() -> f64 { 0.85 }
 fn default_ex_per_div() -> f64 { 150.0 }
 fn default_chaos_per_div() -> f64 { 45.0 }
@@ -317,8 +318,9 @@ impl Default for OverlaySettings {
             overlay_pinned: false,
             auto_dismiss_on_move: true,
             auto_dismiss_distance_px: 140,
-            hover_ocr_enabled: false,
-            hover_ocr_dwell_ms: 380,
+            check_game_copies: true,
+            copy_button: String::new(),
+            ocr_enabled: false,
             client_log_path: String::new(),
             pob_auto_watch: true,
             price_check_roll_buffer_pct: 0.85,
@@ -443,6 +445,11 @@ pub struct CombatSimDeltaView {
     pub boss_ttk_sec: f64,
     pub d_boss_ttk_sec: f64,
     pub boss_ttk_valid: bool,
+    pub base_maps_per_hour: f64,
+    pub base_boss_ttk_sec: f64,
+    pub base_boss_kill_pct: f64,
+    pub boss_kill_pct: f64,
+    pub base_mana_uptime_pct: f64,
     pub mana_uptime_pct: f64,
     pub d_mana_uptime_pct: f64,
     pub d_sim_fitness: f64,

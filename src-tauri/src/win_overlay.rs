@@ -1,9 +1,9 @@
-//! Windows Win32 GGG ToS-safe overlay plumbing:
+//! Windows Win32 overlay plumbing:
 //! - Non-focus-stealing overlay (`WS_EX_NOACTIVATE`) + click-through (`WS_EX_TRANSPARENT`) toggle
 //! - Foreground window gating to Path of Exile 2 executables / window title
 //! - Smart cursor-adjacent overlay positioning that avoids covering PoE2 tooltips & stays on monitor
-//! - Single-shot `Ctrl+Alt+C` send with full previous clipboard preservation & restoration
-//! - Zero memory reading, zero graphics hooks, zero gameplay automation.
+//! - Read-only clipboard access for player-copied item text
+//! - No game memory reads or graphics hooks. The optional key binding lives in copy_button.
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct ScreenPoint {
@@ -166,7 +166,7 @@ pub fn should_auto_dismiss_overlay(
     true
 }
 
-/// Compute a monitor-clamped capture rectangle biased upward around `cursor` for Passive Hover OCR.
+/// Compute a monitor-clamped capture rectangle biased upward around `cursor` for manual tooltip OCR.
 /// PoE2 inventory, stash, Ritual, and vendor tooltips normally open ABOVE the hovered item,
 /// while top-of-screen slots open below, so biasing 70% upward captures the full tooltip + header.
 pub fn compute_ocr_capture_rect(cursor: ScreenPoint, mon: WorkRect) -> (i32, i32, i32, i32) {
@@ -202,14 +202,38 @@ pub fn is_poe2_process_or_title(exe_name: &str, window_title: &str) -> bool {
     title == "path of exile 2" || title.starts_with("path of exile 2 ")
 }
 
+// Sending a copy requires both the game binary and PoE2 title. Either alone
+// would also match PoE1 or a browser window displaying a PoE2 page.
+pub fn is_copy_target(exe_name: &str, title: &str) -> bool {
+    is_poe2_process_or_title(exe_name, "") && is_poe2_process_or_title("", title)
+}
+
+// Windows can hold valid text without an owner HWND. An unknown PID for a
+// non-null HWND is different: reject it, as we do any other process.
+fn accepts_game_copy(expected: u32, actual: u32, game_pid: u32, owner_pid: Option<u32>) -> bool {
+    expected != 0 && expected == actual && game_pid != 0
+        && owner_pid.map_or(true, |pid| pid == game_pid)
+}
+
+#[test]
+fn ownerless_game_copy_still_requires_a_fresh_sequence_and_game() {
+    assert!(accepts_game_copy(12, 12, 55, None));
+    assert!(accepts_game_copy(12, 12, 55, Some(55)));
+    assert!(!accepts_game_copy(12, 12, 55, Some(99)));
+    assert!(!accepts_game_copy(12, 12, 55, Some(0)));
+    assert!(!accepts_game_copy(12, 12, 0, None));
+    assert!(!accepts_game_copy(12, 13, 55, None));
+    assert!(!accepts_game_copy(0, 0, 55, None));
+}
+
 #[cfg(windows)]
 mod imp {
-    use super::{compute_smart_overlay_position, is_poe2_process_or_title, ScreenPoint, WorkRect};
+    use super::{compute_smart_overlay_position, ScreenPoint, WorkRect};
     use std::ffi::OsString;
     use std::os::windows::ffi::{OsStrExt, OsStringExt};
-    use std::ptr::{copy_nonoverlapping, null, null_mut};
+    use std::ptr::{null, null_mut};
     use std::thread;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     use windows_sys::Win32::Foundation::{CloseHandle, HWND, POINT, RECT};
     use windows_sys::Win32::Graphics::Dwm::DwmFlush;
@@ -217,15 +241,14 @@ mod imp {
         GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST,
     };
     use windows_sys::Win32::System::DataExchange::{
-        CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData,
+        CloseClipboard, GetClipboardData, GetClipboardOwner, GetClipboardSequenceNumber, OpenClipboard,
     };
-    use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+    use windows_sys::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
     use windows_sys::Win32::System::Threading::{
         OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
     };
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        GetAsyncKeyState, ReleaseCapture, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
-        KEYEVENTF_KEYUP, VK_CONTROL, VK_LMENU, VK_MENU, VK_XBUTTON1, VK_XBUTTON2,
+        GetAsyncKeyState, ReleaseCapture, VK_CONTROL, VK_MENU, VK_XBUTTON1, VK_XBUTTON2,
     };
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -464,7 +487,7 @@ mod imp {
         }
     }
 
-    pub fn is_poe2_foreground() -> bool {
+    pub fn verified_game_foreground() -> bool {
         unsafe {
             let hwnd = GetForegroundWindow();
             if hwnd.is_null() {
@@ -504,21 +527,59 @@ mod imp {
                     CloseHandle(proc_h);
                 }
             }
-            is_poe2_process_or_title(&exe_name, &title)
+            super::is_copy_target(&exe_name, &title) && GetForegroundWindow() == hwnd
         }
     }
 
+    pub fn advanced_copy_down() -> bool {
+        [0x43, VK_CONTROL as i32, VK_MENU as i32]
+            .iter().all(|&key| unsafe { GetAsyncKeyState(key) < 0 })
+    }
+
+    pub fn clipboard_sequence() -> u32 {
+        unsafe { GetClipboardSequenceNumber() }
+    }
+
+    pub fn read_game_copy(sequence: u32) -> Option<String> {
+        if !verified_game_foreground() { return None; }
+        read_text(Some(sequence))
+    }
+
     pub fn read_clipboard_text() -> Option<String> {
+        read_text(None)
+    }
+
+    fn read_text(game_sequence: Option<u32>) -> Option<String> {
         unsafe {
             for _ in 0..8 {
                 if OpenClipboard(null_mut()) != 0 {
+                    // The gate has already seen a fresh sequence after a manual press.
+                    // Validate the same sequence and foreground again under the lock.
+                    if let Some(seq) = game_sequence {
+                        let owner_window = GetClipboardOwner();
+                        let owner = (!owner_window.is_null()).then(|| {
+                            let mut pid = 0;
+                            GetWindowThreadProcessId(owner_window, &mut pid);
+                            pid
+                        });
+                        let mut foreground = 0;
+                        let game = GetForegroundWindow();
+                        GetWindowThreadProcessId(game, &mut foreground);
+                        if !super::accepts_game_copy(seq, clipboard_sequence(), foreground, owner)
+                            || !verified_game_foreground() || GetForegroundWindow() != game
+                        {
+                            CloseClipboard();
+                            return None;
+                        }
+                    }
                     let h = GetClipboardData(CF_UNICODETEXT);
                     let mut out = None;
                     if !h.is_null() {
                         let ptr = GlobalLock(h) as *const u16;
                         if !ptr.is_null() {
                             let mut len = 0usize;
-                            while *ptr.add(len) != 0 {
+                            let limit = (GlobalSize(h) / 2).min(1_048_576);
+                            while len < limit && *ptr.add(len) != 0 {
                                 len += 1;
                             }
                             let slice = std::slice::from_raw_parts(ptr, len);
@@ -533,104 +594,6 @@ mod imp {
             }
         }
         None
-    }
-
-    pub fn write_clipboard_text(text: &str) -> bool {
-        let wide: Vec<u16> = OsString::from(text)
-            .encode_wide()
-            .chain(std::iter::once(0))
-            .collect();
-        let bytes = wide.len() * std::mem::size_of::<u16>();
-        unsafe {
-            for _ in 0..8 {
-                if OpenClipboard(null_mut()) != 0 {
-                    EmptyClipboard();
-                    let hmem = GlobalAlloc(GMEM_MOVEABLE, bytes);
-                    let mut ok = false;
-                    if !hmem.is_null() {
-                        let dst = GlobalLock(hmem) as *mut u16;
-                        if !dst.is_null() {
-                            copy_nonoverlapping(wide.as_ptr(), dst, wide.len());
-                            GlobalUnlock(hmem);
-                            if !SetClipboardData(CF_UNICODETEXT, hmem).is_null() {
-                                ok = true;
-                            }
-                        }
-                    }
-                    CloseClipboard();
-                    return ok;
-                }
-                thread::sleep(Duration::from_millis(8));
-            }
-        }
-        false
-    }
-
-    fn key_input(vk: u16, key_up: bool) -> INPUT {
-        INPUT {
-            r#type: INPUT_KEYBOARD,
-            Anonymous: INPUT_0 {
-                ki: KEYBDINPUT {
-                    wVk: vk,
-                    wScan: 0,
-                    dwFlags: if key_up { KEYEVENTF_KEYUP } else { 0 },
-                    time: 0,
-                    dwExtraInfo: 0,
-                },
-            },
-        }
-    }
-
-    /// Send a single `Ctrl+Alt+C` to PoE2, read the copied item text, and restore the user's
-    /// previous clipboard contents cleanly.
-    pub fn capture_item_via_ctrl_alt_c() -> Result<String, String> {
-        let prev_clip = read_clipboard_text();
-        let sentinel = "__POE_ENGINE_OVERLAY_CAPTURE__";
-        let _ = write_clipboard_text(sentinel);
-
-        // Give the user's hotkey release (e.g. Alt+E) a brief settle window, then send Ctrl+Alt+C
-        thread::sleep(Duration::from_millis(25));
-        unsafe {
-            const VK_C: u16 = 0x43;
-            let seq = [
-                key_input(VK_CONTROL, false),
-                key_input(VK_MENU, false),
-                key_input(VK_C, false),
-                key_input(VK_C, true),
-                key_input(VK_MENU, true),
-                key_input(VK_LMENU, true),
-                key_input(VK_CONTROL, true),
-            ];
-            SendInput(
-                seq.len() as u32,
-                seq.as_ptr(),
-                std::mem::size_of::<INPUT>() as i32,
-            );
-        }
-
-        let start = Instant::now();
-        let mut captured: Option<String> = None;
-        while start.elapsed() < Duration::from_millis(220) {
-            thread::sleep(Duration::from_millis(16));
-            if let Some(txt) = read_clipboard_text() {
-                if txt != sentinel
-                    && (txt.contains("Rarity:") || txt.contains("Item Class:") || txt.contains("--------"))
-                {
-                    captured = Some(txt);
-                    break;
-                }
-            }
-        }
-
-        // Always restore the user's previous clipboard text
-        if let Some(prev) = prev_clip {
-            let _ = write_clipboard_text(&prev);
-        }
-
-        captured.ok_or_else(|| {
-            "No PoE2 item copied. Hover over an item in Path of Exile 2 and press your check hotkey."
-                .to_string()
-        })
     }
 
     pub fn start_native_window_drag(hwnd_raw: isize) {
@@ -720,11 +683,11 @@ mod imp {
     ) -> ScreenPoint {
         smart_position_near_cursor(w, h)
     }
-    pub fn is_poe2_foreground() -> bool { false }
+    pub fn verified_game_foreground() -> bool { false }
     pub fn read_clipboard_text() -> Option<String> { None }
-    pub fn capture_item_via_ctrl_alt_c() -> Result<String, String> {
-        Err("Ctrl+Alt+C capture is only supported on Windows.".to_string())
-    }
+    pub fn advanced_copy_down() -> bool { false }
+    pub fn clipboard_sequence() -> u32 { 0 }
+    pub fn read_game_copy(_sequence: u32) -> Option<String> { None }
     pub fn start_native_window_drag(_hwnd_raw: isize) {}
     pub fn is_mouse_side_button_down(_which: &str) -> bool { false }
     pub fn open_url_in_browser(_url: &str) -> Result<(), String> { Ok(()) }

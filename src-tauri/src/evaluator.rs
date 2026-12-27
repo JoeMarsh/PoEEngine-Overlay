@@ -879,7 +879,8 @@ fn run_paired_combat_sim(
     } else {
         0.0
     };
-    let boss_ttk_valid = base_sim.boss_kill_rate > 0.05 || cand_sim.boss_kill_rate > 0.05;
+    // A timeout is not a kill. Compare times only when both sides recorded kills.
+    let boss_ttk_valid = base_sim.boss_kill_rate > 0.0 && cand_sim.boss_kill_rate > 0.0;
 
     let mut warnings = Vec::new();
     if has_real_mana && (d_mana <= -6.0 || (mana_pct < 82.0 && d_mana <= -2.0)) {
@@ -910,6 +911,11 @@ fn run_paired_combat_sim(
         boss_ttk_sec: ttk,
         d_boss_ttk_sec: d_ttk,
         boss_ttk_valid,
+        base_maps_per_hour: round1(base_sim.maps_per_hour),
+        base_boss_ttk_sec: round1(base_sim.boss_ttk),
+        base_boss_kill_pct: round1(base_sim.boss_kill_rate * 100.0),
+        boss_kill_pct: round1(cand_sim.boss_kill_rate * 100.0),
+        base_mana_uptime_pct: round1(base_sim.mana_uptime * 100.0),
         mana_uptime_pct: mana_pct,
         d_mana_uptime_pct: d_mana,
         d_sim_fitness: round1(cand_sim.sim_fitness - base_sim.sim_fitness),

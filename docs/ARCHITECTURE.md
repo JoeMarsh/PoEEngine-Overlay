@@ -60,25 +60,27 @@ Clipboard Text (Ctrl+Alt+C or Ctrl+C)
    (e.g. >= 5 Exalted / 0.1 Divine).
 5. **VENDOR** otherwise.
 
-## Optional Local Sync with PoEEngine-Trade
-`trade_sync.rs` provides an opt-in loopback HTTP API on `127.0.0.1:<port>`
-(disabled by default, secured with a local per-install shared secret header
-`X-PoEEngine-Token` and strict `Origin` check for `chrome-extension://` and
-`http://127.0.0.1`):
-- `GET /v1/health`: returns overlay version, active build ID, and template count.
-- `GET /v1/profiles`: exports active build, alts, and guides in the exact JSON
-  schema used by `PoEEngine-Trade`'s `pe_trade_builds_v1` storage.
-- `POST /v1/profiles/sync`: accepts pushed build profiles / guide snapshots from
-  `PoEEngine-Trade` (e.g. synced from `poe.ninja` or `poeengine.com`) and updates
-  the overlay immediately.
-- `POST /v1/equip`: propagates a 1-click "Equipped" slot swap from the overlay
-  back to the extension (or vice versa).
+## Profile transfer
+The extension popup can copy its active PoB2 code for manual import in the overlay.
+Each app retains its own saved gear. A local equip change does not update the other app.
+The overlay also has an experimental loopback listener in trade_sync.rs, disabled by default.
+It exposes health, profile snapshot and profile merge routes. The extension does not
+use this listener for automatic syncing.
 
 ## Phase 2 & Phase 3 Hooks
 - **Phase 2 (`Client.txt` Watcher):** Read-only tail watcher detecting
   `is now level N` and `You have entered <Area>` lines to auto-switch combat
   tier (`Campaign` / `Early Maps` / `T15 Juiced` / `Pinnacle`) and level check.
-- **Phase 3 (Passive Hover OCR):** Windows Graphics Capture (`Windows.Graphics.Capture`)
-  around cursor bounds -> PoE2 tooltip border crop -> WinRT `Windows.Media.Ocr` ->
-  fuzzy line repair against `poe2_paste` Radix Trie -> instant passive glance card
-  (with 1-key `Alt+E` still available for exact tier/roll verification).
+- **Advanced copy.** The default shortcut belongs to PoE2. A Ctrl+Alt+C press
+  arms one read of a fresh clipboard entry while PoE2 is in front. The sequence
+  must change and settle within 350 ms. Under the clipboard lock, verify the
+  sequence and game again. A null owner window is valid on Windows. Reject an
+  owner window whose process is unknown or differs from the foreground game.
+  The optional extra button uses a Windows low-level input hook for the selected
+  device while PoE2 is in front. It checks the process and window title before
+  sending one fixed Ctrl+Alt+C per physical press. Repeats, modified presses
+  and injected presses cannot trigger a copy.
+- **Manual tooltip OCR.** A hotkey press captures a single GDI region near the
+  pointer. Windows OCR reads the cropped tooltip. The recognizer checks the
+  base, class and visible stats before scoring. A manual advanced copy provides
+  affix metadata that a screenshot may omit.

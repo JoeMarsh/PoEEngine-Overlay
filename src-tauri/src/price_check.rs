@@ -277,7 +277,12 @@ pub fn build_trade2_price_query(
     }
 
     if let Some(ref wd) = item.weapon_data {
-        if wd.total_dps >= 150.0 {
+        // Levelling attack weapons also need a meaningful damage floor.
+        let attack_weapon = matches!(category.as_deref(), Some(
+            "weapon.twomace" | "weapon.onemace" | "weapon.bow" | "weapon.crossbow"
+            | "weapon.quarterstaff" | "weapon.spear" | "weapon.claw" | "weapon.dagger"
+        ));
+        if wd.total_dps >= 150.0 || (attack_weapon && wd.total_dps * buf >= 1.0) {
             let min_dps = (wd.total_dps * buf).floor();
             equip_filters.insert("dps".to_string(), json!({ "min": min_dps }));
             summary_parts.push(format!(">={} DPS", min_dps as i64));
