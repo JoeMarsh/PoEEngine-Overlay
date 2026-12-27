@@ -1,0 +1,22 @@
+# Rust / Tauri build outputs
+/target/
+/src-tauri/target/
+/src-tauri/gen/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+# Local user profiles, caches, and runtime config
+*.log
+.DS_Store
+Thumbs.db
+/.local/
+/cache/
+/dist/
+/node_modules/
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp

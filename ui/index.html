@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PoE Engine Overlay (PoE2)</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="shell">
+    <!-- Top drag bar: toggles between Compact Cursor Card and Collapsible Hub Drawer -->
+    <header class="topbar">
+      <div class="brand" data-tauri-drag-region>
+        <span class="brand-gem" data-tauri-drag-region></span>
+        <span class="brand-title" data-tauri-drag-region>PoE Engine</span>
+        <span id="latency-pill" class="pill pill-muted" data-tauri-drag-region>Ready</span>
+        <span id="zone-pill" class="pill pill-muted hidden" data-tauri-drag-region></span>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-mode-card" class="tab-btn active" title="Compact Cursor Card (maps / vendors / Ritual)">Card</button>
+        <button id="btn-mode-hub" class="tab-btn" title="Collapsible Hub Drawer (hideout / stash)">Hub</button>
+        <button id="btn-pin" class="icon-btn" title="Pin: lock overlay at its current position and stop mouse-move auto-hide">Pin</button>
+        <button id="btn-dismiss" class="icon-btn" title="Hide overlay to tray (Esc; press Alt+E or click tray icon to reopen)">_</button>
+        <button id="btn-quit" class="icon-btn icon-close" title="Close PoE Engine Overlay">x</button>
+      </div>
+    </header>
+
+    <!-- Active character ribbon -->
+    <div class="char-ribbon">
+      <label class="ribbon-label" for="active-char-select">Build:</label>
+      <select id="active-char-select" class="ribbon-select"></select>
+      <button id="btn-goto-import" class="btn btn-sm btn-blue" title="Import your PoB2, pobb.in, or poe.ninja character">Import</button>
+      <button id="btn-check-clip" class="btn btn-sm btn-gold" title="Evaluate current clipboard item">Check Clip</button>
+    </div>
+
+    <!-- ================================================================
+         PART 1: COMPACT CURSOR CARD (Maps / Vendors / Ritual)
+         ================================================================ -->
+    <main id="view-card" class="panel active">
+      <div id="empty-card" class="empty-state">
+        <div class="empty-title">Press <kbd id="hotkey-hint">Alt+E</kbd> over any PoE2 item</div>
+        <p id="empty-card-sub" class="empty-sub">
+          Import your PoB2 share code, local PoB2 XML, pobb.in, or poe.ninja character to score upgrades and Combat Sim deltas. Offline Meta Value and Price Check work immediately even before importing.
+        </p>
+        <div class="empty-actions">
+          <button id="btn-empty-import" class="btn btn-gold">Import My Character</button>
+          <button id="btn-empty-clip" class="btn btn-ghost">Check Clipboard Item</button>
+        </div>
+      </div>
+
+      <!-- Pin-to-Compare 2-Item Comparison Bar -->
+      <section id="compare-bar" class="compare-bar hidden">
+        <div class="compare-head">
+          <span class="compare-title">2-Item Compare</span>
+          <button id="btn-clear-compare" class="btn btn-sm btn-ghost">Clear Pin</button>
+        </div>
+        <div id="compare-grid" class="compare-grid"></div>
+      </section>
+
+      <div id="verdict-card" class="verdict-card hidden">
+        <!-- Hero Verdict Banner -->
+        <section id="verdict-banner" class="verdict-banner">
+          <div class="verdict-head">
+            <span id="verdict-badge" class="verdict-badge">EQUIP</span>
+            <div class="item-titles">
+              <div id="item-name" class="item-name"></div>
+              <div id="item-meta" class="item-meta"></div>
+            </div>
+            <span id="source-pill" class="pill pill-muted"></span>
+          </div>
+          <div id="verdict-reason" class="verdict-reason"></div>
+
+          <!-- 1-Line Craft Hint + Craft Plan button -->
+          <div class="craft-hint-bar">
+            <span id="craft-hint-text" class="craft-hint-text"></span>
+            <button id="btn-open-craft-plan" class="btn btn-sm btn-blue">Craft Plan</button>
+          </div>
+
+          <div class="hero-actions">
+            <button id="btn-equip-now" class="btn btn-sm btn-green" title="Update your saved build in the overlay to this item (needed after swapping gear in-game)">Mark as Equipped</button>
+            <button id="btn-pin-compare" class="btn btn-sm btn-ghost">Pin to Compare</button>
+            <button id="btn-live-price" class="btn btn-sm btn-gold">Live Price</button>
+            <button id="btn-open-trade2" class="btn btn-sm btn-ghost">Trade2</button>
+          </div>
+        </section>
+
+        <!-- Layer 1: Active Character + Combat Sim -->
+        <section id="layer1-box" class="layer-box">
+          <div class="layer-title">
+            <span>Layer 1: Active Character &amp; Combat Sim</span>
+            <span id="l1-slot-pill" class="pill"></span>
+          </div>
+          <div class="metric-grid">
+            <div class="metric">
+              <div class="metric-label">DPS</div>
+              <div id="l1-dps" class="metric-val">+0.0%</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">EHP</div>
+              <div id="l1-ehp" class="metric-val">+0.0%</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">Overall</div>
+              <div id="l1-comp" class="metric-val">+0.0%</div>
+            </div>
+          </div>
+          <div id="l1-deltas" class="chip-row"></div>
+          <div id="l1-breakers" class="warning-list"></div>
+          <div id="l1-sim" class="sim-box hidden"></div>
+          <div id="l1-exact" class="exact-note hidden"></div>
+        </section>
+
+        <!-- Exact Mod Breakdown (Ctrl+Alt+C Tiers + Roll Bars) -->
+        <section id="mods-box" class="layer-box">
+          <div class="layer-title">
+            <span>Affix Tiers &amp; Roll Ranges</span>
+            <span id="mods-affix-pill" class="pill pill-muted"></span>
+          </div>
+          <div id="mods-list" class="mods-list"></div>
+        </section>
+
+        <!-- Layer 2: Alts & Guides -->
+        <section id="layer2-box" class="layer-box">
+          <div class="layer-title">
+            <span>Layer 2: Saved Alts &amp; Target Guides</span>
+            <span id="l2-pill" class="pill pill-muted"></span>
+          </div>
+          <div id="l2-content" class="layer-body"></div>
+        </section>
+
+        <!-- Layer 3: Offline Meta Value -->
+        <section id="layer3-box" class="layer-box">
+          <div class="layer-title">
+            <span>Layer 3: Offline Meta Value</span>
+            <span id="l3-pill" class="pill"></span>
+          </div>
+          <div id="l3-summary" class="layer-sub"></div>
+          <div id="l3-builds" class="meta-list"></div>
+        </section>
+
+        <!-- Layer 4: Non-OAuth Price Check -->
+        <section id="layer4-box" class="layer-box">
+          <div class="layer-title">
+            <span>Layer 4: Non-OAuth Price Check</span>
+            <span id="l4-pill" class="pill pill-muted"></span>
+          </div>
+          <div id="l4-cached" class="layer-sub"></div>
+          <div id="l4-live" class="live-price-box"></div>
+          <div id="l4-filters" class="chip-row"></div>
+        </section>
+      </div>
+    </main>
+
+    <!-- ================================================================
+         PART 2: COLLAPSIBLE HUB DRAWER (Hideout / Stash - 3 Tabs)
+         ================================================================ -->
+    <main id="view-hub" class="panel">
+      <nav class="hub-tabs">
+        <button id="hub-tab-weakest" class="hub-tab active">Weakest Slots</button>
+        <button id="hub-tab-craft" class="hub-tab">Craft Guide</button>
+        <button id="hub-tab-chars" class="hub-tab">Characters &amp; Settings</button>
+      </nav>
+
+      <!-- HUB TAB 1: Weakest Slots -->
+      <section id="hub-panel-weakest" class="hub-panel active">
+        <div class="section-card">
+          <div class="section-head-row">
+            <span class="section-head">Equipped Gear Ranked Weakest to Strongest</span>
+            <span id="weakest-count-pill" class="pill pill-muted"></span>
+          </div>
+          <div id="weakest-list" class="list-box"></div>
+        </div>
+      </section>
+
+      <!-- HUB TAB 2: Craft Guide -->
+      <section id="hub-panel-craft" class="hub-panel">
+        <div id="craft-empty" class="empty-state">
+          <div class="empty-title">PoE2 Craft Guide</div>
+          <p class="empty-sub">
+            Click <strong>Craft Plan</strong> on any hovered item, or click <strong>Craft</strong> on any slot in Weakest Slots to inspect 3P/3S slots, guaranteed Rune/Quality gains, extracted mod-pool hit odds, and Craft vs Buy cost.
+          </p>
+        </div>
+
+        <div id="craft-body" class="hidden">
+          <div class="section-card">
+            <div class="section-head-row">
+              <span id="craft-title" class="section-head"></span>
+              <span id="craft-verdict-pill" class="pill"></span>
+            </div>
+            <div id="craft-base-line" class="layer-sub"></div>
+            <div id="craft-ilvl-warn" class="warn-item medium hidden"></div>
+            <div id="craft-guaranteed" class="sim-box hidden"></div>
+
+            <!-- 3 Prefix / 3 Suffix Visual Slot Grid -->
+            <div class="affix-grid">
+              <div>
+                <div class="affix-col-head">Prefixes</div>
+                <div id="craft-prefixes" class="affix-col"></div>
+              </div>
+              <div>
+                <div class="affix-col-head">Suffixes</div>
+                <div id="craft-suffixes" class="affix-col"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="section-card">
+            <div class="section-head">Step-by-Step PoE2 Crafting Path</div>
+            <div id="craft-steps" class="list-box"></div>
+          </div>
+
+          <div class="section-card">
+            <div class="section-head-row">
+              <span class="section-head">Mod Pool &amp; ilvl Hit Odds (ModItem Data)</span>
+              <span id="craft-cost-pill" class="pill pill-muted"></span>
+            </div>
+            <div id="craft-odds" class="list-box"></div>
+          </div>
+
+          <div class="section-card">
+            <div class="section-head-row">
+              <span class="section-head">Craft vs Buy Sanity Check</span>
+              <button id="btn-craft-buy-compare" class="btn btn-sm btn-gold">Compare on Trade2</button>
+            </div>
+            <div id="craft-vs-buy" class="layer-body"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- HUB TAB 3: Characters & Settings -->
+      <section id="hub-panel-chars" class="hub-panel">
+        <!-- Import Character / Guide -->
+        <div class="section-card">
+          <div class="section-head">Import Character / Alt / Target Guide</div>
+          <input id="import-name" class="text-input" placeholder="Optional label (defaults to character name)" />
+          <textarea id="import-input" class="code-box" rows="3" placeholder="Paste PoB2 share code, XML, https://pobb.in/..., or https://poe.ninja/... character URL"></textarea>
+          <div class="btn-row">
+            <button id="btn-import-active" class="btn btn-sm btn-gold">Import Character</button>
+            <button id="btn-import-guide" class="btn btn-sm btn-ghost">Import as Target Guide</button>
+            <button id="btn-scan-pob" class="btn btn-sm btn-ghost">Scan PoB2 Folder</button>
+          </div>
+          <div id="import-status" class="status-line"></div>
+          <div id="pob-files-list" class="list-box"></div>
+        </div>
+
+        <!-- Saved Characters & Guides -->
+        <div class="section-card">
+          <div class="section-head">Saved Characters &amp; Alts</div>
+          <div id="saved-chars-list" class="list-box"></div>
+          <div class="section-head" style="margin-top:8px;">Target Guides</div>
+          <div id="saved-guides-list" class="list-box"></div>
+        </div>
+
+        <!-- Game Awareness & Settings -->
+        <div class="section-card">
+          <div class="section-head-row">
+            <span class="section-head">Game Awareness, Hotkeys &amp; Sync</span>
+            <span id="client-log-pill" class="pill pill-muted">Client.txt</span>
+          </div>
+          <div id="game-status-line" class="layer-sub" style="margin-bottom:6px;"></div>
+
+          <div class="form-grid">
+            <label>Keyboard Hotkey (restart)
+              <input id="set-hotkey" class="text-input" />
+            </label>
+            <label>Mouse Side Hotkey
+              <select id="set-mouse-hotkey" class="text-input">
+                <option value="none">Disabled</option>
+                <option value="Mouse4">Mouse4 (Back)</option>
+                <option value="Mouse5">Mouse5 (Forward)</option>
+              </select>
+            </label>
+            <label>League
+              <input id="set-league" class="text-input" />
+            </label>
+            <label>Scoring Mode
+              <select id="set-mode" class="text-input">
+                <option value="balanced">Balanced (65% DPS / 35% EHP)</option>
+                <option value="dps">Boss DPS (85% DPS / 15% EHP)</option>
+                <option value="hc">HC Survival (35% DPS / 65% EHP)</option>
+              </select>
+            </label>
+            <label>Combat Sim Tier
+              <select id="set-tier" class="text-input">
+                <option value="auto">Auto (Client.txt + Level)</option>
+                <option value="campaign">Campaign (Lv 40-64)</option>
+                <option value="early">Early Maps (T1-T5)</option>
+                <option value="t15">T15 Juiced</option>
+                <option value="uber">Pinnacle Uber</option>
+                <option value="off">Off (&lt;0.3 ms fastest)</option>
+              </select>
+            </label>
+            <label>Trade2 Roll Buffer
+              <input id="set-roll-buf" type="number" step="0.05" min="0.5" max="1.0" class="text-input" />
+            </label>
+          </div>
+
+          <label class="check-row"><input id="set-hover-ocr" type="checkbox" /> Enable Passive Hover OCR (Windows WinRT OCR on stationary PoE2 tooltips)</label>
+          <label class="check-row"><input id="set-poe2-only" type="checkbox" /> Gate hotkeys to Path of Exile 2 window focus</label>
+          <label class="check-row"><input id="set-auto-dismiss" type="checkbox" /> Auto-dismiss cursor card when mouse moves away</label>
+          <label class="check-row"><input id="set-pob-watch" type="checkbox" /> Auto-watch local PoB2 XML folder for saved edits</label>
+          <label class="check-row"><input id="set-trade-sync" type="checkbox" /> Enable local PoEEngine-Trade sync bridge (127.0.0.1 only, restart)</label>
+
+          <div class="form-grid">
+            <label>Client.txt Path (optional)
+              <input id="set-client-log" class="text-input" placeholder="Auto-detects Steam &amp; GGG installs" />
+            </label>
+            <label>PoB2 Builds Folder (optional)
+              <input id="set-pob-dir" class="text-input" placeholder="Auto-checks Documents &amp; OneDrive" />
+            </label>
+            <label>Local Sync Port
+              <input id="set-sync-port" type="number" class="text-input" />
+            </label>
+            <label>Local Sync Token
+              <input id="set-sync-token" class="text-input" readonly />
+            </label>
+          </div>
+
+          <div class="btn-row">
+            <button id="btn-save-settings" class="btn btn-sm btn-gold">Save Settings</button>
+            <button id="btn-refresh-econ" class="btn btn-sm btn-ghost">Refresh Economy Cache</button>
+          </div>
+          <div id="settings-status" class="status-line"></div>
+          <div id="engine-meta" class="meta-footer"></div>
+        </div>
+
+        <!-- Optional Paste Test Bench (collapsed by default) -->
+        <details class="section-card">
+          <summary class="section-head" style="cursor:pointer;margin-bottom:0;">Manual Item Paste Check (Ctrl+C / Ctrl+Alt+C)</summary>
+          <div style="margin-top:8px;">
+            <textarea id="bench-input" class="code-box" rows="5" placeholder="Paste any PoE2 Ctrl+C or Ctrl+Alt+C item text here to inspect all 4 layers and Craft Guide..."></textarea>
+            <div class="btn-row">
+              <button id="btn-bench-eval" class="btn btn-sm btn-gold">Evaluate</button>
+              <button id="btn-bench-craft" class="btn btn-sm btn-blue">Craft Plan</button>
+            </div>
+          </div>
+        </details>
+      </section>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
