@@ -1,0 +1,117 @@
+name: Sync Catalogs from PoE Engine
+
+on:
+  workflow_dispatch:
+    inputs:
+      auto_tag:
+        description: "Bump patch version and push tag to publish a new GitHub Release"
+        required: false
+        type: boolean
+        default: true
+      force_release:
+        description: "Tag a new release even if data/ catalogs are unchanged (e.g. engine Rust crate update)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: overlay-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout PoEEngine-Overlay
+        uses: actions/checkout@v4
+        with:
+          path: PoEEngine-Overlay
+          fetch-depth: 0
+
+      - name: Checkout Pathofexile2BuildEngine (main)
+        uses: actions/checkout@v4
+        with:
+          repository: JoeMarsh/Pathofexile2BuildEngine
+          ref: main
+          path: Pathofexile2BuildEngine
+
+      - name: Checkout PathOfBuilding-PoE2 (poeengine-1.0)
+        uses: actions/checkout@v4
+        with:
+          repository: JoeMarsh/PathOfBuilding-PoE2
+          ref: poeengine-1.0
+          path: PathOfBuilding-PoE2
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Regenerate meta_builds.json and craft_pools.json
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -UseBasicParsing -Uri "https://poeengine.com/data/builds_index.json" -OutFile "builds_index.json"
+          python PoEEngine-Overlay/scripts/export_meta_builds.py --input builds_index.json --output PoEEngine-Overlay/data/meta_builds.json
+          python PoEEngine-Overlay/scripts/export_craft_pools.py --input PathOfBuilding-PoE2/src/Data/ModItem.lua --output PoEEngine-Overlay/data/craft_pools.json
+
+      - name: Record engine provenance and detect drift
+        id: diff
+        shell: pwsh
+        run: |
+          $engineSha = (git -C Pathofexile2BuildEngine rev-parse HEAD).Trim()
+          $pobSha = (git -C PathOfBuilding-PoE2 rev-parse HEAD).Trim()
+          $pyVer = ((Get-Content "Pathofexile2BuildEngine/pyproject.toml" -Raw) -match '(?m)^version\s*=\s*"([^"]+)"') | Out-Null
+          $engineVer = $Matches[1]
+          $statePath = "PoEEngine-Overlay/data/sync_state.json"
+          $state = [ordered]@{
+            engineVersion = $engineVer
+            engineCommit = $engineSha
+            pob2Commit = $pobSha
+          } | ConvertTo-Json
+          [System.IO.File]::WriteAllText($statePath, $state + "`n", [System.Text.UTF8Encoding]::new($false))
+
+          Set-Location PoEEngine-Overlay
+          $dirty = git status --porcelain -- data/
+          if ($dirty -or "${{ inputs.force_release }}" -eq "true") {
+            Add-Content $env:GITHUB_OUTPUT "changed=true"
+            Add-Content $env:GITHUB_OUTPUT "engine_version=$engineVer"
+          } else {
+            Add-Content $env:GITHUB_OUTPUT "changed=false"
+            Write-Host "Overlay catalogs and engine commit are already up to date."
+          }
+
+      - name: Run Rust test suite against updated catalogs and engine crates
+        if: steps.diff.outputs.changed == 'true'
+        working-directory: PoEEngine-Overlay/src-tauri
+        run: cargo test --release
+
+      - name: Bump patch version, commit, push, and tag
+        if: steps.diff.outputs.changed == 'true'
+        shell: pwsh
+        run: |
+          Set-Location PoEEngine-Overlay
+          $tauriPath = "src-tauri/tauri.conf.json"
+          $cargoPath = "src-tauri/Cargo.toml"
+          $tauri = Get-Content $tauriPath -Raw | ConvertFrom-Json
+          $parts = $tauri.version.Split(".") | ForEach-Object { [int]$_ }
+          $parts[2] = $parts[2] + 1
+          $nextVer = "$($parts[0]).$($parts[1]).$($parts[2])"
+          $tauri.version = $nextVer
+          [System.IO.File]::WriteAllText($tauriPath, ($tauri | ConvertTo-Json -Depth 10) + "`n", [System.Text.UTF8Encoding]::new($false))
+          $cargoText = Get-Content $cargoPath -Raw
+          $cargoText = [regex]::Replace($cargoText, '(?m)^version\s*=\s*"[^"]+"', "version = `"$nextVer`"", 1)
+          [System.IO.File]::WriteAllText($cargoPath, $cargoText, [System.Text.UTF8Encoding]::new($false))
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/ src-tauri/Cargo.toml src-tauri/tauri.conf.json
+          git commit -m "Sync Overlay catalogs and engine crates with PoE Engine v${{ steps.diff.outputs.engine_version }} (v$nextVer)"
+          git push origin HEAD:main
+          if ("${{ inputs.auto_tag }}" -eq "true") {
+            git tag -a "v$nextVer" -m "Release v$nextVer"
+            git push origin "v$nextVer"
+          }
