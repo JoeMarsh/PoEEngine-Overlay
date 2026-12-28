@@ -68,9 +68,26 @@ It exposes health, profile snapshot and profile merge routes. The extension does
 use this listener for automatic syncing.
 
 ## Phase 2 & Phase 3 Hooks
-- **Phase 2 (`Client.txt` Watcher):** Read-only tail watcher detecting
-  `is now level N` and `You have entered <Area>` lines to auto-switch combat
-  tier (`Campaign` / `Early Maps` / `T15 Juiced` / `Pinnacle`) and level check.
+- **Client.txt watcher** reads up to 256 KiB at startup to recover the last
+  zone without replaying level changes. New `Generating level N area "ID"` and
+  `You have entered <Area>` lines update the campaign view and automatic combat
+  tier. New `is now level N` lines update the selected build.
+  `campaign_log.rs` interprets English system notifications. Use only the Weapon
+  Set line of a two-line book award. The location and previous area distinguish
+  hand-ins. Login, log changes and truncation reset the matching context.
+  `PersistedData.logged_rewards` keeps a set per build ID (empty for guest),
+  separate from imports. A new match emits `campaign-progress` with that ID
+  and its reward set so the UI can ignore updates for other builds.
+- **Campaign** uses `ui/campaign.json` in the watcher and WebView. The first
+  zone of each objective sets its act and default location. Other zones surface
+  the same objective for prerequisites and turn-ins. Keep objective IDs stable
+  when editing the catalog because local progress is keyed by build and ID.
+  `pob_import.rs` maps allocated quest nodes on the active 1.0 spec to
+  `campaignRewards`. The client merges that list with manual checks and
+  exclusions per build. **Use auto** removes only the chosen local overrides.
+  Flag entries that have no automatic source with `manualOnly` in the catalog
+  to exclude them from this review. When adding tree versions, verify node IDs against
+  that version’s `TreeData/<version>/tree.json` before enabling import.
 - **Advanced copy.** The default shortcut belongs to PoE2. A Ctrl+Alt+C press
   arms one read of a fresh clipboard entry while PoE2 is in front. The sequence
   must change and settle within 350 ms. Under the clipboard lock, verify the

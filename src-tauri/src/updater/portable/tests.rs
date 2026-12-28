@@ -100,7 +100,7 @@ fn badge_requires_a_committed_update_and_respects_manual_activation() {
         ready_version: None,
         available: true,
         automatic: true,
-        busy: false,
+        phase: super::super::Phase::Idle,
         message: String::new(),
     };
     let (path, version) = unpack(&i, &pair, "1.1.0");
@@ -116,6 +116,54 @@ fn badge_requires_a_committed_update_and_respects_manual_activation() {
     status.commit_verified(&i, &path, version, true);
     status.set_automatic(&i, false).unwrap();
     assert_eq!(json!(status)["readyVersion"], "1.2.0");
+}
+
+#[test]
+fn restart_requires_an_eligible_verified_trial_of_the_requested_version() {
+    let dir = Temp::new();
+    let pair = keypair();
+    let i = install(&dir.0, &pair);
+    let current = Version::parse(env!("CARGO_PKG_VERSION")).unwrap();
+    let newer = Version::new(current.major + 1, 0, 0).to_string();
+    assert!(i.verify_pending(&newer).is_err());
+    stage(&i, &pair, &current.to_string(), true);
+    assert!(i.verify_pending(&current.to_string()).is_err());
+    stage(&i, &pair, &newer, false);
+    assert!(i.verify_pending(&newer).is_ok());
+    assert!(i.verify_pending("99.99.99").is_err());
+    i.set_automatic(false).unwrap();
+    assert!(i.verify_pending(&newer).is_err());
+    stage(&i, &pair, &newer, true);
+    assert!(i.verify_pending(&newer).is_ok());
+    fs::write(i.next.join("app").join(DATA), "tampered").unwrap();
+    assert!(i.verify_pending(&newer).is_err());
+    assert!(i.next.join("manual").exists());
+    assert!(!i.next.join("trying").exists());
+    stage(&i, &pair, &newer, true);
+    assert_eq!(
+        handoff(&dir.0, &i.key, &current, |_, _| Ok(())),
+        (false, true)
+    );
+    assert!(i.verify_pending(&newer).is_err());
+}
+
+#[test]
+fn restart_uses_the_portable_launcher_even_from_a_managed_slot() {
+    let dir = Temp::new();
+    let root = dir.0.join(DIR);
+    let app = root.join("b/app");
+    fs::create_dir_all(&app).unwrap();
+    let original = dir.0.join(EXE);
+    let managed = app.join(EXE);
+    File::create_new(&original).unwrap();
+    File::create_new(root.join(OWNER)).unwrap();
+    assert_eq!(launcher(&original, false).unwrap(), original);
+    assert!(launcher(&managed, true).is_err());
+    File::create_new(root.join("b/ready")).unwrap();
+    assert_eq!(launcher(&managed, true).unwrap(), original);
+    assert!(launcher(&dir.0.join("partial/app").join(EXE), true).is_err());
+    fs::remove_file(original).unwrap();
+    assert!(launcher(&managed, true).is_err());
 }
 
 #[test]

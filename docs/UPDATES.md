@@ -6,20 +6,27 @@ Use a private, writable Windows folder. Extract the full ZIP and launch the orig
 `poe2_overlay.exe`, even after updating. A shortcut should point to this file.
 The launcher remains the original version. **Characters & Settings → Overlay**
 shows the version actually running. The update service never looks for a game
-process and never closes a running overlay.
+process. Background updates never interrupt a running overlay.
 
 * Automatic checking starts about one minute after the main UI initializes and
   repeats every six hours. The checkbox takes effect immediately, independently
   of **Save Settings**. Turning it off cancels an automatic download and prevents
   pending automatic activation. **Check for updates** requests a check, download
   and next-launch activation even with automatic checks off.
+* When the green **Update ready** badge appears, click it to open settings.
+  **Check for updates** changes to **Restart to update**. Select it to recheck
+  the signed files and restart just the Overlay, or keep playing and let the
+  update take effect on the next launch. If verification fails, the current
+  Overlay stays open. Use **Retry update** to download a fresh copy.
+* Keep the original filename and folder layout. If the Overlay closes but does
+  not reopen within 30 seconds, launch the original `poe2_overlay.exe` manually.
 * A failed or interrupted download leaves the current app usable. Retry manually
   or wait for the next check. Free space must cover the existing files, the
   downloaded ZIP and the extracted replacement. A read-only folder prevents updates.
 * The launcher checks the installed inventory before each launch. A new copy
   must render its initial state and register its UI controls before it is marked
   ready. If it exits first, the launcher falls back to the last verified copy
-  or the original EXE. A failed trial stays skipped until a manual retry or a
+  or the original EXE. A failed trial stays skipped until **Retry update** or a
   newer version arrives. If a trial hangs, close it and reopen the original EXE.
 * For a problem after startup, close the overlay. Rename the affected folder
   under `.poe2-updates` (look at the version in `a/release.json` or
@@ -78,7 +85,8 @@ Coordinate setup **before the next automatic ecosystem release**.
    For an authorized release it re-reads the archive and signs the inventory with the secret
    scoped to one step. The signer checks the tag and public pin. Publication
    creates a new release. Never replace a signed version in place.
-6. Check all four assets and exercise a real upgrade between two configured
+6. Check the three public assets (ZIP, SHA256SUMS.txt and overlay-update.json)
+   and exercise a real upgrade between two configured
    versions on an isolated Windows machine before broad rollout. The inventory
    signature authenticates updater content. It does not provide Windows Authenticode
    or establish trust in the initial manually downloaded launcher. If the key is
@@ -112,13 +120,14 @@ Coordinate setup **before the next automatic ecosystem release**.
 
 ## Bundle contract
 
-The ZIP root contains `poe2_overlay.exe`, README.md, LICENSE, NOTICE and PRIVACY.md.
-Before packaging, stage any reviewed, redistributable runtime files, including future
-PoB2 assets and notices, under `src-tauri/target/release/resources/` in a clean build.
-Load immutable resources relative to the **running** executable. Store mutable
-files outside that tree. No updater step fetches upstream scripts. Add a build
-gate for required resources when integrating the runtime. If they become mandatory,
-retire the standalone EXE download or make it self-contained.
+The ZIP root contains `poe2_overlay.exe`, README.md, LICENSE, NOTICE, PRIVACY.md
+and the required `resources/pob/` tree. Use the complete ZIP for a manual install.
+The standalone executable in the build artifact is used for checksum verification.
+After a clean build, `scripts/stage_pob.py` stages the pinned PoB2 sources, DLLs,
+worker, comparison script, license and revision. Packaging checks for the required
+files and the signed inventory covers every file in the ZIP. Load immutable
+resources relative to the **running** executable. Store mutable files outside
+that tree. The updater never fetches individual scripts.
 
 The updater requests [GitHub's latest release asset](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases)
 `overlay-update.json` over HTTPS. The envelope contains the exact UTF-8 JSON
@@ -140,15 +149,17 @@ The client cannot detect a server withholding new releases.
 ## Local verification without a release secret
 
 From the repository root with Windows PowerShell 7, Python 3.12+, Node 22+ and
-the sibling Rust dependencies available, use a fresh output directory.
+the sibling Rust dependencies available, use a fresh output directory. The
+vendor checkout must match the revision pinned in `scripts/stage_pob.py`.
 
 ```powershell
-node --test scripts/test_sign_update.mjs
+node --test scripts/test_sign_update.mjs scripts/test_update_badge.mjs scripts/test_campaign.mjs scripts/test_card.mjs
 python -B -m unittest scripts.test_stage_catalogs
 Push-Location src-tauri
 cargo test --release -- --test-threads=1
-cargo build --release
+cargo build --release --locked
 Pop-Location
+python -B scripts/stage_pob.py
 python scripts/package_windows.py dist --build src-tauri/target/release
 node scripts/sign_update.mjs test dist
 $env:OVERLAY_FIXTURE_DIR = (Resolve-Path dist).Path

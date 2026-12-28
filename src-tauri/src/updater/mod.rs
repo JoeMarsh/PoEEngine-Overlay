@@ -24,6 +24,16 @@ const STORAGE: &str = "Can’t save update. Check free space and folder permissi
 const RETRY: &str = "Update didn’t start. Check manually to retry.";
 type Result<T> = std::result::Result<T, &'static str>;
 
+#[derive(Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Phase {
+    Idle,
+    Checking,
+    Downloading,
+    Restarting,
+    Retry,
+}
+
 #[derive(Clone, Serialize)]
 pub(crate) struct Status {
     version: &'static str,
@@ -31,28 +41,40 @@ pub(crate) struct Status {
     ready_version: Option<String>,
     available: bool,
     automatic: bool,
-    busy: bool,
+    phase: Phase,
     message: String,
 }
 
 impl Status {
+    fn busy(&self) -> bool {
+        matches!(
+            self.phase,
+            Phase::Checking | Phase::Downloading | Phase::Restarting
+        )
+    }
+
     fn commit_verified(&mut self, install: &Install, stage: &Path, version: String, manual: bool) {
         // A later check can change the message while this package is still ready.
         if install.commit(stage, manual).is_ok() {
+            self.phase = Phase::Idle;
             self.message = format!("v{version} verified. Ready on next launch.");
             self.ready_version = Some(version);
         } else {
             self.message = STORAGE.into();
+            self.phase = Phase::Retry;
         }
     }
 
     fn set_automatic(&mut self, install: &Install, enabled: bool) -> Result<()> {
+        if self.phase == Phase::Restarting {
+            return Err("The Overlay is restarting.");
+        }
         install.set_automatic(enabled).map_err(|_| STORAGE)?;
         self.automatic = enabled;
         if !enabled && !install.next.join("manual").is_file() {
             self.ready_version = None;
         }
-        if !self.busy && self.ready_version.is_none() {
+        if !self.busy() && self.ready_version.is_none() {
             self.message = if enabled {
                 "Automatic updates on."
             } else {
@@ -77,12 +99,17 @@ pub(crate) struct Updater {
 
 impl Updater {
     pub fn bootstrap() -> Option<Self> {
+        if portable::handle_relaunch() {
+            return None;
+        }
+        let mut phase = Phase::Idle;
         let (install, message) = match package::public_key() {
             None => (None, "This build has no update key."),
             Some(key) => match Install::start(key) {
                 Ok(None) => return None,
                 Ok(Some(i)) => {
                     let msg = if i.rollback || i.next.join("trying").is_file() {
+                        phase = Phase::Retry;
                         RETRY
                     } else if i.automatic() {
                         "Checks automatically on GitHub."
@@ -107,7 +134,7 @@ impl Updater {
             version: env!("CARGO_PKG_VERSION"),
             ready_version: None,
             automatic: install.as_ref().is_some_and(|i| i.automatic()),
-            busy: false,
+            phase,
             message: message.into(),
         };
         Some(Self {
@@ -164,6 +191,51 @@ pub(crate) fn check_for_update(app: AppHandle) {
     start_check(&app, true);
 }
 
+#[tauri::command]
+pub(crate) async fn restart_for_update(app: AppHandle, version: String) -> Result<Status> {
+    let state = app.state::<Updater>();
+    let install = state.install.clone().ok_or(STORAGE)?;
+    {
+        let mut control = state.control.lock().unwrap();
+        if !control.started
+            || !control.status.available
+            || control.status.busy()
+            || control.status.ready_version.as_deref() != Some(version.as_str())
+        {
+            return Ok(control.status.clone());
+        }
+        control.status.phase = Phase::Restarting;
+        control.status.message = "Verifying the update before restart…".into();
+        let _ = app.emit("update-status", &control.status);
+    }
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        install
+            .verify_pending(&version)
+            .map_err(|_| (INVALID, true))?;
+        install.queue_relaunch().map_err(|_| {
+            (
+                "Couldn’t restart. Quit and reopen the original Overlay executable.",
+                false,
+            )
+        })
+    })
+    .await
+    .unwrap_or(Err((INVALID, true)));
+    if let Err((message, discard)) = result {
+        let mut control = state.control.lock().unwrap();
+        if discard {
+            control.status.ready_version = None;
+        }
+        control.status.phase = Phase::Retry;
+        control.status.message = message.into();
+        let _ = app.emit("update-status", &control.status);
+        return Ok(control.status.clone());
+    }
+    let status = state.control.lock().unwrap().status.clone();
+    app.exit(0);
+    Ok(status)
+}
+
 fn start_check(app: &AppHandle, manual: bool) {
     let state = app.state::<Updater>();
     let Some(install) = state.install.clone() else {
@@ -172,14 +244,14 @@ fn start_check(app: &AppHandle, manual: bool) {
     let mut control = state.control.lock().unwrap();
     if !control.started
         || !control.status.available
-        || control.status.busy
+        || control.status.busy()
         || (!manual && !control.status.automatic)
     {
         return;
     }
     let (tx, mut cancel) = watch::channel(());
     control.cancel = (!manual).then_some(tx);
-    control.status.busy = true;
+    control.status.phase = Phase::Checking;
     control.status.message = "Checking GitHub…".into();
     let _ = app.emit("update-status", &control.status);
     let handle = app.clone();
@@ -200,6 +272,7 @@ fn start_check(app: &AppHandle, manual: bool) {
         };
         let state = handle.state::<Updater>();
         let mut control = state.control.lock().unwrap();
+        control.status.phase = Phase::Idle;
         if !manual && cancel.has_changed().unwrap_or(true) {
             control.status.message = "Automatic check cancelled.".into();
         } else {
@@ -210,11 +283,13 @@ fn start_check(app: &AppHandle, manual: bool) {
                         .commit_verified(&install, &stage, version, manual);
                 }
                 Ok(None) => control.status.message = "Up to date.".into(),
-                Err(msg) => control.status.message = msg.into(),
+                Err(msg) => {
+                    control.status.phase = Phase::Retry;
+                    control.status.message = msg.into();
+                }
             }
         }
         control.cancel = None;
-        control.status.busy = false;
         let _ = handle.emit("update-status", &control.status);
         drop(control);
         // The next check also sweeps this folder after interrupted cleanup.
@@ -301,6 +376,7 @@ async fn download(install: &Install, manual: bool, app: &AppHandle) -> Result<Op
     {
         let state = app.state::<Updater>();
         let mut control = state.control.lock().unwrap();
+        control.status.phase = Phase::Downloading;
         control.status.message = format!("Downloading v{version}…");
         let _ = app.emit("update-status", &control.status);
     }

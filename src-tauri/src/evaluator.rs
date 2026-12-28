@@ -537,6 +537,7 @@ fn detect_breakers(
     res_deltas: [f64; 4],
     d_spirit: f64,
     profile: &CharacterProfile,
+    exact: Option<(&serde_json::Value, &serde_json::Value)>,
 ) -> Vec<BuildBreakerWarning> {
     let mut warnings = Vec::new();
     let r = &profile.resistances;
@@ -546,14 +547,15 @@ fn detect_breakers(
         ("Lightning", res_deltas[2], r.lightning, r.lightning_overcap),
     ] {
         if delta < 0.0 {
-            let eff = cur + over + delta;
-            if eff < 75.0 {
+            let eff = exact.and_then(|(_, a)| a[format!("{elem}Resist")].as_f64()).unwrap_or(cur + over + delta);
+            let cap = exact.and_then(|(_, a)| a[format!("{elem}ResistMax")].as_f64()).unwrap_or(75.0);
+            if eff < cap {
                 warnings.push(BuildBreakerWarning {
                     severity: if eff < 65.0 { "high" } else { "medium" }.to_string(),
                     code: format!("res_{}", elem.to_ascii_lowercase()),
                     label: format!("{} Res -> {}%", elem, eff.round() as i32),
                     detail: format!(
-                        "Loses {}% {} Resistance (drops below 75% cap).",
+                        "Loses {}% {} Resistance (drops below {cap}% cap).",
                         delta.abs().round() as i32,
                         elem
                     ),
@@ -563,7 +565,8 @@ fn detect_breakers(
     }
 
     if res_deltas[3] <= -15.0 {
-        let next_chaos = (r.chaos + r.chaos_overcap + res_deltas[3]).round() as i32;
+        let next_chaos = exact.and_then(|(_, a)| a["ChaosResist"].as_f64())
+            .unwrap_or(r.chaos + r.chaos_overcap + res_deltas[3]).round() as i32;
         warnings.push(BuildBreakerWarning {
             severity: if next_chaos < 25 { "medium" } else { "low" }.to_string(),
             code: "res_chaos".to_string(),
@@ -572,7 +575,7 @@ fn detect_breakers(
         });
     }
 
-    if d_spirit < 0.0 {
+    if d_spirit < 0.0 && exact.is_none_or(|(_, a)| a["SpiritUnreserved"].as_f64().unwrap_or(-1.0) < 0.0) {
         warnings.push(BuildBreakerWarning {
             severity: "high".to_string(),
             code: "spirit_loss".to_string(),
@@ -590,7 +593,11 @@ fn detect_breakers(
         ("Dex", "Dex", cand.requirements.dex_req as f64, a.dex, a.req_dex),
         ("Int", "Int", cand.requirements.int_req as f64, a.int, a.req_int),
     ] {
-        let delta = sum_attr(tbl, Some(cand), stat) - sum_attr(tbl, old, stat);
+        let cur_val = exact.and_then(|(b, _)| b[stat].as_f64()).or(cur_val);
+        let build_req = exact.and_then(|(_, a)| a[format!("Req{stat}")].as_f64()).or(build_req);
+        let delta = if let Some((b, a)) = exact {
+            a[stat].as_f64().unwrap_or_default() - b[stat].as_f64().unwrap_or_default()
+        } else { sum_attr(tbl, Some(cand), stat) - sum_attr(tbl, old, stat) };
         if let Some(cur) = cur_val {
             let next_v = cur + delta;
             if item_req > 0.0 && next_v < item_req {
@@ -604,7 +611,7 @@ fn detect_breakers(
                         label
                     ),
                 });
-            } else if delta < 0.0 {
+            } else if delta < 0.0 || exact.is_some() {
                 if let Some(breq) = build_req {
                     if next_v < breq {
                         warnings.push(BuildBreakerWarning {
@@ -651,6 +658,7 @@ fn run_paired_combat_sim(
     weapon_aps_ratio: f64,
     mode: &str,
     tier_req: &str,
+    snapshots: Option<(&serde_json::Value, &serde_json::Value, &str)>,
 ) -> Option<CombatSimDeltaView> {
     let (preset, tier_label, tier_full) = resolve_tier(profile, tier_req)?;
     let t0 = Instant::now();
@@ -728,7 +736,33 @@ fn run_paired_combat_sim(
                    row_mregen: f64,
                    row_speed: f64,
                    row_mps: f64,
-                   row_spirit: f64| {
+                   row_spirit: f64, candidate: bool| {
+        // Both trials get absolute PoB outputs. Never apply the estimated item deltas again.
+        let get = |key: &str, fallback: f64| snapshots.and_then(|(b,a,_)|
+            (if candidate {a} else {b})[key].as_f64()).unwrap_or(fallback);
+        let row_dps = get(snapshots.map_or("", |s| s.2), row_dps);
+        let row_life = get("Life",row_life);
+        let row_es = get("EnergyShield",row_es);
+        let row_mana = get("Mana",row_mana);
+        let row_armour = get("Armour",row_armour);
+        let row_evasion = get("Evasion",row_evasion);
+        let f_res = get("FireResist",f_res);
+        let c_res = get("ColdResist",c_res);
+        let l_res = get("LightningResist",l_res);
+        let ch_res = get("ChaosResist",ch_res);
+        let row_block = get("EffectiveBlockChance",row_block);
+        let spell_block = get("EffectiveSpellBlockChance",spell_block);
+        let deflect = get("DeflectChance",deflect);
+        let row_lregen = get("LifeRegenRecovery",row_lregen);
+        let row_esr = get("EnergyShieldRecharge",row_esr);
+        let row_mregen = get("ManaRegenRecovery",row_mregen);
+        let row_speed = get("Speed",row_speed);
+        let row_mps = POE2_BASE_MOVE_MPS * get("EffectiveMovementSpeedMod",row_mps / POE2_BASE_MOVE_MPS);
+        let row_spirit = get("SpiritUnreserved",row_spirit);
+        let mom_frac = get("sharedMindOverMatter",mom_frac * 100.0) / 100.0;
+        let base_mana_cost = get("ManaCost", if snapshots.is_some() {0.0} else {base_mana_cost});
+        let has_real_mana = base_mana_cost > 0.0 && row_mana > 0.0;
+        let is_ci = if snapshots.is_some() { row_life <= 1.5 && row_es > 100.0 } else { is_ci };
         let pool = (row_life + row_es + mom_frac * row_mana).max(1.0);
         let worst_ele = f_res.min(c_res.min(l_res));
         let ele_mult = (1.0 - worst_ele / 100.0).max(0.05);
@@ -742,9 +776,13 @@ fn run_paired_combat_sim(
             0.0
         };
 
+        let phys_mh = get("PhysicalMaximumHitTaken",phys_mh);
+        let ele_mh = get("FireMaximumHitTaken",ele_mh).min(get("ColdMaximumHitTaken",ele_mh))
+            .min(get("LightningMaximumHitTaken",ele_mh));
+        let chaos_mh = get("ChaosMaximumHitTaken",chaos_mh);
         let stats = EvalStats {
             dps: row_dps.max(1.0),
-            ehp: phys_mh.min(ele_mh),
+            ehp: get("TotalEHP",phys_mh.min(ele_mh)),
             life: row_life,
             mana: row_mana,
             es: row_es,
@@ -756,21 +794,21 @@ fn run_paired_combat_sim(
             resists: [0.0, l_res, c_res, f_res, ch_res],
             block_chance: row_block,
             deflect_chance: deflect,
-            evade_chance: evade_ch,
+            evade_chance: get("EvadeChance",evade_ch),
             spirit: row_spirit.max(0.0),
             spirit_unreserved: row_spirit,
             mana_regen: row_mregen,
             mana_cost: base_mana_cost,
             speed: row_speed,
-            crit_chance: s.crit_chance,
-            crit_mult: s.crit_multiplier,
-            hit_chance: 100.0,
+            crit_chance: get("CritChance",s.crit_chance),
+            crit_mult: get("CritMultiplier",s.crit_multiplier),
+            hit_chance: get("HitChance",100.0),
             ..EvalStats::default()
         };
 
         let mut bp = boss_base;
         bp.mom_frac = mom_frac;
-        bp.blood_magic = if c.blood_magic || !has_real_mana { 1 } else { 0 };
+        bp.blood_magic = if !has_real_mana { 1 } else { 0 };
         bp.spell_block_p = spell_block / 100.0;
         bp.life_regen_tick = row_lregen * bp.dt;
         bp.es_recharge_ps = row_esr;
@@ -815,7 +853,7 @@ fn run_paired_combat_sim(
         base_mana_regen,
         base_speed,
         (POE2_BASE_MOVE_MPS * base_move_mod).max(2.0),
-        base_spirit,
+        base_spirit, false,
     );
 
     let d_mana_flat = cand_ex.mana_flat - old_ex.mana_flat;
@@ -864,8 +902,10 @@ fn run_paired_combat_sim(
         (base_mana_regen + deltas.mana_regen).max(0.0),
         cand_speed,
         (POE2_BASE_MOVE_MPS * cand_move_mod).max(2.0),
-        base_spirit + deltas.spirit,
+        base_spirit + deltas.spirit, true,
     );
+    let has_real_mana = snapshots.map_or(has_real_mana, |(b,a,_)|
+        [b,a].iter().any(|s| s["ManaCost"].as_f64().unwrap_or_default() > 0.0));
 
     let surv_pct = round1(cand_sim.map_survival_rate * 100.0);
     let d_surv = round1((cand_sim.map_survival_rate - base_sim.map_survival_rate) * 100.0);
@@ -1218,6 +1258,7 @@ pub fn evaluate_active_character(
             res_d,
             deltas.spirit,
             profile,
+            None,
         );
         let penalty: f64 = breakers
             .iter()
@@ -1337,6 +1378,7 @@ pub fn evaluate_active_character(
             aps_ratio,
             mode,
             combat_sim_tier,
+            None,
         )
     } else {
         None
@@ -1359,6 +1401,60 @@ pub fn evaluate_active_character(
         needs_exact_pob,
         exact_reasons,
     }
+}
+
+/// Compare every legal active slot using one common damage metric and build.
+pub(crate) fn pob_upgrade(
+    tbl: &TemplateTable, cand: &ParsedItem, profile: &CharacterProfile,
+    raw: &serde_json::Value, mode: &str, tier: &str,
+) -> Option<(ActiveUpgradeVerdict, String)> {
+    let b = &raw["base"];
+    let key = if b["FullDPS"].as_f64().unwrap_or_default() > 0.0 { "FullDPS" } else { "CombinedDPS" };
+    let weights = mode_weights(mode);
+    let mut best = None;
+    for change in raw["changes"].as_array()? {
+        let slot = change["slot"].as_str()?;
+        let a = &change["after"];
+        let pct = |k: &str| {
+            let before = b[k].as_f64()?;
+            let after = a[k].as_f64()?;
+            let n = 100.0 * (after / before - 1.0);
+            (before > 0.0 && after >= 0.0 && n.is_finite()).then_some(n)
+        };
+        let dps_pct = pct(key)?;
+        let ehp_pct = pct("TotalEHP")?;
+        let composite_pct = weights.dps_w*dps_pct + weights.ehp_w*ehp_pct;
+        let diff = |k: &str| Some(a[k].as_f64()? - b[k].as_f64()?);
+        let deltas = StatDeltas {
+            life: diff("Life")?, es: diff("EnergyShield")?, armour: diff("Armour")?,
+            evasion: diff("Evasion")?, spirit: diff("Spirit")?, mana_regen: diff("ManaRegenRecovery")?,
+            fire_res: diff("FireResist")?, cold_res: diff("ColdResist")?,
+            lightning_res: diff("LightningResist")?, chaos_res: diff("ChaosResist")?,
+            move_speed: 100.0 * diff("EffectiveMovementSpeedMod")?,
+        };
+        let build_breakers = detect_breakers(tbl,cand,None,
+            [deltas.fire_res,deltas.cold_res,deltas.lightning_res,deltas.chaos_res],
+            deltas.spirit,profile,Some((b,a)));
+        let allowed = !build_breakers.iter().any(|w| w.code.contains("req_"));
+        let score = composite_pct - build_breakers.iter().map(|w|
+            if w.severity == "high" {3.5} else {1.0}).sum::<f64>();
+        let rank = (allowed,score);
+        if best.as_ref().is_some_and(|(prev,_,_)| *prev >= rank) {continue;}
+        let old = profile.equipped_slots.iter().find(|e| e.slot == slot);
+        let verdict = ActiveUpgradeVerdict {
+            build_id: profile.id.clone(), build_name: profile.name.clone(), matched_slot: slot.into(),
+            old_item_name: old.map_or_else(String::new,|e| e.name.clone()),
+            old_item_base: old.map_or_else(String::new,|e| e.base.clone()),
+            dps_pct,ehp_pct,composite_pct,weapon_swap_active:false,deltas,build_breakers,
+            craft_potential:None, combat_sim:None,needs_exact_pob:false,exact_reasons:vec![]
+        };
+        best = Some((rank,verdict,a));
+    }
+    let (_,mut v,a) = best?;
+    let empty = ItemCombatExtras::default();
+    v.combat_sim = run_paired_combat_sim(profile,0.0,&StatDeltas::default(),&empty,&empty,
+        0.0,mode,tier,Some((b,a,key)));
+    Some((v,key.into()))
 }
 
 #[inline]

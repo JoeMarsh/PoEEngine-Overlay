@@ -73,6 +73,14 @@ jobs:
           persist-credentials: false
           path: Pathofexile2BuildEngine
 
+      - name: Checkout the reviewed PoB2 runtime
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: JoeMarsh/PathOfBuilding-PoE2
+          ref: 619b4e80d4c8e90079dd3c6d21d6815f825445a8
+          persist-credentials: false
+          path: PathOfBuilding-PoE2
+
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
@@ -85,7 +93,7 @@ jobs:
 
       - name: Test the update badge and release signing with disposable keys
         working-directory: PoEEngine-Overlay
-        run: node --test scripts/test_sign_update.mjs scripts/test_update_badge.mjs
+        run: node --test scripts/test_sign_update.mjs scripts/test_update_badge.mjs scripts/test_campaign.mjs scripts/test_card.mjs
 
       - name: Run Rust unit, 4-layer verdict, OCR, and Craft Guide tests
         working-directory: PoEEngine-Overlay/src-tauri
@@ -109,6 +117,8 @@ jobs:
         run: |
           $engineSha = (git -C Pathofexile2BuildEngine rev-parse --short HEAD).Trim()
           Add-Content $env:GITHUB_OUTPUT "engine_sha=$engineSha"
+          python PoEEngine-Overlay/scripts/stage_pob.py --pob PathOfBuilding-PoE2
+          if ($LASTEXITCODE) { exit 1 }
           python PoEEngine-Overlay/scripts/package_windows.py dist --build PoEEngine-Overlay/src-tauri/target/release
           if ($LASTEXITCODE) { exit 1 }
           node PoEEngine-Overlay/scripts/sign_update.mjs test dist
@@ -163,9 +173,9 @@ jobs:
           cat > notes.md <<EOF
           I built this Windows x86_64 overlay against JoeMarsh/Pathofexile2BuildEngine@$ENGINE_SHA and ran the release tests.
 
-          Download **$archive**, extract the entire folder and start **poe2_overlay.exe**. Windows WebView2 is required. Keep any bundled resources beside the executable.
+          Download **$archive**. The ZIP is required. Extract the entire folder and start **poe2_overlay.exe**. Windows WebView2 is required. Keep any bundled resources beside the executable.
 
           I included the signed update inventory in overlay-update.json and file checksums in SHA256SUMS.txt.
           EOF
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "PoE Engine Overlay $GITHUB_REF_NAME" \
-            --notes-file notes.md dist/poe2_overlay.exe "dist/$archive" dist/SHA256SUMS.txt dist/overlay-update.json
+            --notes-file notes.md "dist/$archive" dist/SHA256SUMS.txt dist/overlay-update.json

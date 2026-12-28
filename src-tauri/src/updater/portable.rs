@@ -8,11 +8,13 @@ use std::{
     os::windows::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     process::Command,
+    time::{Duration, Instant},
 };
 
 const DIR: &str = ".poe2-updates";
 const SLOTS: [&str; 2] = ["a", "b"];
 pub(super) const CHILD: &str = "--poe2-managed";
+const RELAUNCH: &str = "--poe2-relaunch";
 const OWNER: &str = "overlay-v1";
 pub(super) const OFF: &str = "automatic.off";
 
@@ -32,6 +34,62 @@ fn lock(root: &Path, name: &str) -> io::Result<File> {
         .create(true)
         .share_mode(0)
         .open(root.join(name))
+}
+
+// Never accept a launch path from the UI or from command-line arguments.
+fn launcher(exe: &Path, managed: bool) -> io::Result<PathBuf> {
+    let invalid = io::ErrorKind::InvalidInput;
+    let dir = exe.parent().ok_or(invalid)?;
+    let original = if managed {
+        let slot = dir.parent().ok_or(invalid)?;
+        let root = slot.parent().ok_or(invalid)?;
+        if !dir.ends_with("app") || !SLOTS.iter().any(|s| slot.ends_with(s)) || !root.ends_with(DIR)
+        {
+            return Err(invalid.into());
+        }
+        regular(dir, true)?;
+        regular(slot, true)?;
+        regular(&slot.join("ready"), false)?;
+        root.parent().ok_or(invalid)?.join(EXE)
+    } else {
+        exe.to_owned()
+    };
+    let root = original.parent().ok_or(invalid)?.join(DIR);
+    regular(&root, true)?;
+    regular(&root.join(OWNER), false)?;
+    regular(&original, false)?;
+    Ok(original)
+}
+
+// Older launchers exit immediately if either lock is busy. A short-lived
+// copy of the running build waits for both the UI and its supervisor to exit.
+fn relaunch(managed: bool) -> io::Result<()> {
+    let original = launcher(&std::env::current_exe()?, managed)?;
+    let dir = original.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    let root = dir.join(DIR);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        match lock(&root, "launcher.lock").and_then(|_guard| lock(&root, "running.lock")) {
+            Ok(_) => break,
+            Err(e) if e.raw_os_error() == Some(32) && Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Command::new(&original).current_dir(dir).spawn()?;
+    Ok(())
+}
+
+pub(super) fn handle_relaunch() -> bool {
+    let mut args = std::env::args_os().skip(1);
+    if !args.next().is_some_and(|s| s == RELAUNCH) {
+        return false;
+    }
+    if let Err(e) = relaunch(args.next().is_some_and(|s| s == CHILD)) {
+        eprintln!("Could not restart the portable Overlay: {e}");
+    }
+    true
 }
 
 fn candidates(
@@ -93,6 +151,39 @@ fn handoff(
 }
 
 impl Install {
+    pub fn verify_pending(&self, expected: &str) -> io::Result<()> {
+        let release = Release::installed(&self.next, &self.key)?;
+        let manual = self.next.join("manual");
+        let marker = if manual.is_file() {
+            manual
+        } else if self.automatic() {
+            self.next.join("auto")
+        } else {
+            return Err(io::ErrorKind::InvalidData.into());
+        };
+        regular(&marker, false)?;
+        if release.version != expected
+            || release.number()? <= Version::parse(env!("CARGO_PKG_VERSION")).unwrap()
+            || self.next.join("trying").try_exists()?
+            || self.next.join("ready").try_exists()?
+        {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        release.check_tree(&self.next.join("app"))
+    }
+
+    pub fn queue_relaunch(&self) -> io::Result<()> {
+        let exe = std::env::current_exe()?;
+        launcher(&exe, self.running.is_some())?;
+        let mut helper = Command::new(&exe);
+        helper.arg(RELAUNCH);
+        if self.running.is_some() {
+            helper.arg(CHILD);
+        }
+        helper.spawn()?;
+        Ok(())
+    }
+
     // None means the managed process has handled this launch.
     pub fn start(key: Key) -> io::Result<Option<Self>> {
         let exe = std::env::current_exe()?;

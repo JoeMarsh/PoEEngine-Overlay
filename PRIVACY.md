@@ -43,8 +43,20 @@ automatic requests for this portable copy. A manual check still contacts GitHub.
    `X-Rate-Limit-*-State` headers, or opens a standard browser URL via B64Gzip
    query encoding.
 3. **Experimental local bridge.** Off by default. When enabled, it listens on
-   the loopback interface for local profile transfers. The extension and overlay
+   the loopback interface for local profile transfers and optional comparisons.
+   Trade Copilot can send a build digest and individual item copies with the
+   pairing token. Only matching exports and calculator revisions qualify.
+   The bundled PoB2 helper receives the active export and item over private
+   process pipes. No build or item is sent to a remote calculator. The extension and overlay
    keep separate profiles. You can manually copy a PoB2 code from the extension
    and paste it into the overlay's Import screen without enabling the bridge.
-4. **Read-Only `Client.txt` Watcher (Phase 2):** Opens PoE2's `Client.txt` log in
-   read-only tail mode solely for level-up and zone-tier detection.
+
+## Local campaign and game status
+
+The overlay reads the last 256 KiB of PoE2’s `Client.txt` when it starts watching
+the file to establish zone and character context. Only new lines trigger level
+changes or campaign checks. It matches reward messages locally and saves
+objective IDs by build in `state.json`. It also reads permanent reward nodes
+from the active passive tree in imported builds or saved PoB2 codes. Manual
+corrections stay in local WebView storage for each build or the guest checklist.
+No log lines are saved by the overlay or sent to a service.

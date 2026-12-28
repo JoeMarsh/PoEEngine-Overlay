@@ -3,9 +3,12 @@
   const listen = window.__TAURI__?.event?.listen;
 
   let appState = null;
+  let campaign = null;
   let currentVerdict = null;
   let pinnedCompare = null;
   let currentCraftPlan = null;
+  let filterRevision = 0;
+  let filterPreview = null;
 
   const $ = (id) => document.getElementById(id);
 
@@ -28,26 +31,124 @@
   }
 
   function setPrimaryView(mode) {
-    const isHub = mode === "hub";
-    $("btn-mode-card").classList.toggle("active", !isHub);
-    $("btn-mode-hub").classList.toggle("active", isHub);
-    $("view-card").classList.toggle("active", !isHub);
-    $("view-hub").classList.toggle("active", isHub);
-    if (invoke && isHub) {
+    if (mode !== "campaign" && $("campaign-review").open) $("campaign-review").close();
+    for (const name of ["card", "campaign", "hub"]) {
+      $(`btn-mode-${name}`).classList.toggle("active", name === mode);
+      $(`view-${name}`).classList.toggle("active", name === mode);
+    }
+    if (invoke && mode !== "card") {
       invoke("set_hub_mode", { inHub: true }).catch(() => {});
     }
   }
 
   function setHubTab(tab) {
     setPrimaryView("hub");
-    for (const name of ["weakest", "craft", "chars"]) {
+    for (const name of ["weakest", "craft", "filter", "chars"]) {
       $(`hub-tab-${name}`).classList.toggle("active", name === tab);
       $(`hub-panel-${name}`).classList.toggle("active", name === tab);
     }
+    if (tab === "filter") previewFilter();
+  }
+
+  function renderFilterSources(st) {
+    const character = $("filter-character");
+    const build = $("filter-build");
+    const followActive = !appState || character.value === appState.activeBuildId;
+    const characterId = followActive ? st.activeBuildId : character.value;
+    const guideId = st.settings.activeGuideId;
+    const buildId = guideId && (!appState || guideId !== appState.settings.activeGuideId)
+      ? "guide:" + guideId : build.value;
+    character.replaceChildren(new Option("None", ""));
+    build.replaceChildren(new Option("None", ""));
+    for (const g of st.guides) build.add(new Option(g.name, "guide:" + g.id));
+    for (const p of st.profiles) {
+      const label = `${p.name} (Lv ${p.level})`;
+      character.add(new Option(label, p.id));
+      build.add(new Option(label, "profile:" + p.id));
+    }
+    character.value = characterId;
+    build.value = buildId;
+    if (character.selectedIndex < 0) character.selectedIndex = 0;
+    if (build.selectedIndex < 0) build.selectedIndex = 0;
+    if ($("hub-panel-filter").classList.contains("active")) previewFilter();
+  }
+
+  async function previewFilter() {
+    const revision = ++filterRevision;
+    const status = $("filter-status");
+    const build = $("filter-build").value;
+    for (const select of [$("filter-character"), $("filter-build")]) {
+      select.title = select.selectedOptions[0]?.text || "";
+    }
+    const options = {
+      characterId: $("filter-character").value || null,
+      build: build.startsWith("guide:") ? { guide: build.slice(6) }
+        : build ? { profile: build.slice(8) } : null,
+      similarRares: $("filter-similar").checked,
+      hideLowArmour: $("filter-hide").checked,
+    };
+    filterPreview = null;
+    $("filter-hide-note").hidden = !options.hideLowArmour;
+    $("btn-save-filter").disabled = true;
+    $("filter-result").hidden = true;
+    if (!options.characterId && !options.build) {
+      status.textContent = "Choose a source above or use Import to add a character or Target Guide.";
+      return;
+    }
+    status.textContent = "Generating preview…";
+    try {
+      const preview = await invoke("preview_loot_filter", { options });
+      if (revision !== filterRevision) return;
+      const { buildBases, characterBases, similarCount, skipped, text, fileStem } = preview;
+      const showGroup = (id, label, content) => {
+        const group = $(id);
+        group.hidden = !content;
+        const heading = document.createElement("strong");
+        heading.textContent = label;
+        group.replaceChildren(heading, content);
+      };
+      showGroup("filter-targets", "Target build", buildBases.join(", "));
+      showGroup("filter-equipped", "Character", characterBases.join(", "));
+      showGroup("filter-rares", "Similar rares", similarCount
+        ? `${similarCount} other bases of the same type and subtype with equal or higher level requirements.` : "");
+      $("filter-skipped").hidden = skipped.length === 0;
+      $("filter-skipped").textContent = "Unrecognized gear skipped · " + skipped.join(", ");
+      $("filter-text").value = text;
+      status.textContent = fileStem + ".filter";
+      $("filter-result").hidden = false;
+      filterPreview = { options, expectedText: text };
+      $("btn-save-filter").disabled = false;
+    } catch (err) {
+      if (revision === filterRevision) status.textContent = String(err);
+    }
+  }
+
+  async function saveFilter() {
+    if (!filterPreview) return;
+    const current = filterPreview;
+    const status = $("filter-status");
+    $("btn-save-filter").disabled = true;
+    status.textContent = "Saving…";
+    try {
+      const path = await invoke("save_loot_filter", current);
+      if (current === filterPreview) status.textContent = "Saved to " + path;
+    } catch (err) {
+      if (current === filterPreview) status.textContent = String(err);
+    } finally {
+      if (current === filterPreview) $("btn-save-filter").disabled = false;
+    }
+  }
+
+  function updateCampaign() {
+    const active = appState?.profiles.find(p => p.id === appState.activeBuildId);
+    campaign?.update(appState?.gameStatus, active?.id, appState?.settings.league,
+      active?.campaignRewards, appState?.loggedRewards);
   }
 
   function renderGameStatus(gs) {
     if (!gs) return;
+    if (appState) appState.gameStatus = gs;
+    updateCampaign();
     const pill = $("zone-pill");
     if (gs.currentArea) {
       pill.classList.remove("hidden");
@@ -202,7 +303,7 @@
       return;
     }
     const comparable = a.layer1Active?.matchedSlot && a.layer1Active.matchedSlot === b.layer1Active?.matchedSlot
-      && a.layer1Active.buildId === b.layer1Active.buildId
+      && a.layer1Active.buildId === b.layer1Active.buildId && a.pobMetric === b.pobMetric
       && !unmetRequirements(a.layer1Active) && !unmetRequirements(b.layer1Active);
     const aWins = comparable && aScore > bScore;
 
@@ -212,7 +313,7 @@
       unmetRequirements(v.layer1Active) ? '<span class="pill pill-amber">Cannot equip</span>'
         : isWin ? '<span class="pill pill-green">Winner</span>' : ""
     }</div>
-        <div>Overall: <span class="${clsSign(v.layer1Active?.compositePct ?? 0)}">${fmtPct(
+        <div>${v.pobMetric ? "PoB2 " : appState?.previewEnabled ? "Est. " : ""}Overall: <span class="${clsSign(v.layer1Active?.compositePct ?? 0)}">${fmtPct(
       v.layer1Active?.compositePct ?? 0
     )}</span> | DPS ${fmtPct(v.layer1Active?.dpsPct ?? 0)} | EHP ${fmtPct(
       v.layer1Active?.ehpPct ?? 0
@@ -238,12 +339,32 @@
   }
 
   function renderState(st) {
-    if (appState && (appState.activeBuildId !== st.activeBuildId ||
-        appState.settings.mode !== st.settings.mode || appState.settings.combatSimTier !== st.settings.combatSimTier)) {
+    const previous = appState?.profiles.find(p => p.id === appState.activeBuildId);
+    const next = st.profiles.find(p => p.id === st.activeBuildId);
+    const comparisonChanged = appState && (appState.activeBuildId !== st.activeBuildId ||
+      previous?.updatedAt !== next?.updatedAt || previous?.pobCode !== next?.pobCode ||
+      appState.settings.mode !== st.settings.mode || appState.settings.combatSimTier !== st.settings.combatSimTier);
+    if (comparisonChanged) {
       pinnedCompare = null;
       renderCompareBar();
     }
+    renderFilterSources(st);
     appState = st;
+    if (st.previewEnabled) {
+      // Unrelated state refreshes (campaign progress, pin, log watcher)
+      // must not cancel an in-flight check or hide a verified badge.
+      if (comparisonChanged) {
+        generation++;
+        $("pob-preview").hidden = true;
+        $("btn-pin-compare").disabled = $("btn-equip-now").disabled = true;
+      }
+      const active = st.profiles.find(p => p.id === st.activeBuildId);
+      if (active?.pobCode && active.pobCode !== preloaded) {
+        preloaded = active.pobCode;
+        invoke("preview_swap", {buildId: active.id, updatedAt: active.updatedAt, item: null})
+          .catch(() => { if (preloaded === active.pobCode) preloaded = null; });
+      }
+    }
     $("hotkey-hint").textContent = itemCheckHint(st.settings);
     $("empty-card-sub").hidden = st.profiles.length > 0;
     $("btn-empty-import").hidden = st.profiles.length > 0;
@@ -341,6 +462,10 @@
 
     if (st.lastVerdict) {
       renderVerdict(st.lastVerdict);
+    } else if (st.previewEnabled && currentVerdict) {
+      currentVerdict = pinnedCompare = null;
+      $("verdict-card").classList.add("hidden");
+      $("empty-card").classList.remove("hidden");
     }
   }
 
@@ -391,6 +516,40 @@
     $("sim-changes").innerHTML = changes.join("") || "No change";
     $("sim-rows").innerHTML = rows.join("");
     $("sim-info").textContent = `8 boss trials · 10 maps · ${s.elapsedMs.toFixed(2)} ms · pp = percentage points`;
+  }
+
+  let preloaded, generation = 0;
+  async function showPreview(v, profile) {
+    const seq = ++generation;
+    const el = $("pob-preview");
+    el.hidden = !appState?.previewEnabled || !profile || profile.id !== appState.activeBuildId
+      || profile.hasStats === false || v.checkSource === "ocr" || v.item.itemClass === "Currency";
+    if (el.hidden) return;
+    const pin = $("btn-pin-compare"), equip = $("btn-equip-now");
+    if (v.pobMetric) {
+      el.title = "Score uses the active build in PoB2. Combat uses Rust trials. Craft, price and other builds are estimates.";
+      el.textContent = "PoB2 · " + (v.pobMetric === "FullDPS" ? "Full" : "Main") + " DPS / EHP · " + v.layer1Active.matchedSlot;
+      return;
+    }
+    const wasDisabled = equip.disabled;
+    pin.disabled = equip.disabled = true;
+    el.title = "Checking the active build";
+    el.textContent = "PoB2 checking · estimates below";
+    $("verdict-badge").textContent = "Est. " + $("verdict-badge").textContent;
+    try {
+      const r = await invoke("preview_swap", {
+        buildId: profile.id, updatedAt: profile.updatedAt, item: v.rawItemText
+      });
+      if (seq !== generation || currentVerdict !== v) return;
+      if (!r?.verdict?.pobMetric) throw Error("Incomplete comparison");
+      renderVerdict(r.verdict);
+    } catch (e) {
+      if (seq !== generation || currentVerdict !== v) return;
+      el.textContent = "Estimate · " + String(e).slice(0, 60);
+      pin.disabled = false;
+      equip.disabled = wasDisabled;
+      renderCompareBar();
+    }
   }
 
   function renderVerdict(v) {
@@ -512,6 +671,7 @@
       $("btn-equip-now").disabled = true;
     }
 
+    showPreview(v, profile);
     // Affix tiers + roll bars
     $("mods-box").hidden = !v.item.modLines?.length;
     $("mods-box").querySelector("summary span").textContent = "Affixes (" + (v.item.modLines?.length || 0) + ")";
@@ -646,14 +806,21 @@
     const check = $("btn-update");
     const automatic = $("auto-update");
     const message = $("update-status");
+    let current;
     function show(status) {
+      current = status;
+      const restarting = status.phase === "restarting";
+      const progress = { checking: "Checking…", downloading: "Downloading…", restarting: "Restarting…" }[status.phase];
       badge.hidden = !status.readyVersion;
       badge.title = status.readyVersion
-        ? `v${status.readyVersion} verified. Quit and reopen the Overlay to update.`
+        ? `v${status.readyVersion} verified. Open update settings.`
         : "";
       $("update-version").textContent = "v" + status.version;
-      check.disabled = status.busy || !status.available;
-      automatic.disabled = !status.available;
+      check.textContent = progress || (status.readyVersion ? "Restart to update"
+        : status.phase === "retry" ? "Retry update" : "Check for updates");
+      check.classList.toggle("restart-ready", Boolean(status.readyVersion && !progress));
+      check.disabled = Boolean(progress) || !status.available;
+      automatic.disabled = restarting || !status.available;
       automatic.checked = status.automatic;
       message.textContent = status.message;
     }
@@ -674,11 +841,18 @@
       }
     });
     check.addEventListener("click", async () => {
+      if (check.disabled) return;
       check.disabled = true;
       try {
-        await invoke("check_for_update");
+        if (current.readyVersion) {
+          automatic.disabled = true;
+          check.textContent = "Restarting…";
+          show(await invoke("restart_for_update", { version: current.readyVersion }));
+        } else {
+          await invoke("check_for_update");
+        }
       } catch (error) {
-        check.disabled = false;
+        show(current);
         message.textContent = String(error);
       }
     });
@@ -686,6 +860,18 @@
 
   async function init() {
     restoreSections();
+    for (const name of ["card", "campaign", "hub"]) {
+      $(`btn-mode-${name}`).addEventListener("click", () => setPrimaryView(name));
+    }
+    fetch("campaign.json")
+      .then(response => response.json())
+      .then(data => {
+        campaign = window.createCampaign(data, $, esc);
+        updateCampaign();
+      })
+      .catch(() => {
+        $("campaign-status").textContent = "Could not load the bundled campaign checklist.";
+      });
     $("set-game-copies").addEventListener("change", showCheckControls);
     $("set-ocr").addEventListener("change", showCheckControls);
     if (!invoke) {
@@ -702,10 +888,11 @@
       invoke("start_window_drag").catch(() => {});
     });
 
-    $("btn-mode-card").addEventListener("click", () => setPrimaryView("card"));
-    $("btn-mode-hub").addEventListener("click", () => setPrimaryView("hub"));
     $("hub-tab-weakest").addEventListener("click", () => setHubTab("weakest"));
     $("hub-tab-craft").addEventListener("click", () => setHubTab("craft"));
+    $("hub-tab-filter").addEventListener("click", () => setHubTab("filter"));
+    $("hub-panel-filter").addEventListener("change", previewFilter);
+    $("btn-save-filter").addEventListener("click", saveFilter);
     $("hub-tab-chars").addEventListener("click", () => setHubTab("chars"));
     $("btn-goto-import")?.addEventListener("click", () => setHubTab("chars"));
     $("btn-empty-import")?.addEventListener("click", () => setHubTab("chars"));
@@ -729,7 +916,7 @@
     $("btn-dismiss")?.addEventListener("click", () => invoke("dismiss_overlay_card").catch(() => {}));
     $("btn-quit")?.addEventListener("click", () => invoke("quit_app").catch(() => {}));
     window.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") invoke("dismiss_overlay_card").catch(() => {});
+      if (e.key === "Escape" && !$("campaign-review").open) invoke("dismiss_overlay_card").catch(() => {});
     });
 
     let rendered = false;
@@ -758,6 +945,11 @@
         });
         await listen("game-status-updated", (ev) => {
           if (ev.payload) renderGameStatus(ev.payload);
+        });
+        await listen("campaign-progress", ({ payload: [buildId, rewards] }) => {
+          if (appState?.activeBuildId !== buildId) return;
+          appState.loggedRewards = rewards;
+          updateCampaign();
         });
         await listen("check-text-request", (ev) => {
           if (ev.payload) evaluateText(String(ev.payload));

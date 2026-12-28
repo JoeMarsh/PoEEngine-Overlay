@@ -15,5 +15,12 @@ This project links directly to open-source Rust crates (`poe2_paste`,
 Build Engine (Apache-2.0) and is compatible with Path of Building Community
 (PoE2) share codes and XML files (licensed separately under the MIT License).
 
+Campaign area names and IDs are based on Path of Building Community (PoE2)
+WorldAreas.lua. World area data and Path of Exile 2 are © Grinding Gear Games.
+
 This project is a fan-made community tool and is not affiliated with or
 endorsed by Grinding Gear Games.
+
+Portable builds include selected Path of Building Community PoE2 sources and runtime files.
+See resources/pob/LICENSE.md for the bundled notices and resources/pob/revision.txt for the source revision.
+Source https://github.com/JoeMarsh/PathOfBuilding-PoE2

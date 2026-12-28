@@ -256,6 +256,63 @@ pub fn summarize_item_raw(raw_text: &str, slot_name: &str) -> (String, String, S
     (name, base, label)
 }
 
+// Path of Building 2 TreeData/1_0/tree.json, isQuestReward nodes.
+// Choice rewards use the parent node, regardless of the variant selected.
+const CAMPAIGN_NODES_1_0: &[(u32, &str)] = &[
+    (34570, "winter-wolf"),
+    (46213, "gembloom"),
+    (17386, "candlemass"),
+    (22820, "ancient-vows"),
+    (49308, "garukhan"),
+    (52660, "venom"),
+    (49123, "blackjaw"),
+    (14354, "gemrot"),
+    (61963, "karui"),
+    (64768, "justice"),
+    (9654, "navali"),
+    (30762, "tawhoa"),
+    (61559, "tasalio"),
+    (7855, "ngamahu"),
+    (48343, "vial"),
+    (55625, "gemcrust"),
+];
+
+fn campaign_rewards(xml: &str) -> Option<Vec<String>> {
+    let (tree, body) = find_tag_blocks(xml, "Tree").into_iter().next()?;
+    // PoB's activeSpec is one-based. Other specs can be future levelling plans.
+    let index = tree
+        .get("activeSpec")
+        .map_or("1", String::as_str)
+        .parse::<usize>()
+        .ok()?
+        .checked_sub(1)?;
+    let (spec, _) = find_tag_blocks(body, "Spec").into_iter().nth(index)?;
+    if spec.get("treeVersion")? != "1_0" {
+        return None;
+    }
+    let nodes: HashSet<u32> = spec
+        .get("nodes")?
+        .split(',')
+        .filter_map(|s| s.trim().parse().ok())
+        .collect();
+    Some(
+        CAMPAIGN_NODES_1_0
+            .iter()
+            .filter(|(node, _)| nodes.contains(node))
+            .map(|(_, id)| (*id).to_owned())
+            .collect(),
+    )
+}
+
+/// Older saved profiles retain the share code but predate campaign tracking.
+pub fn backfill_campaign_rewards(profile: &mut CharacterProfile) {
+    if profile.campaign_rewards.is_none() && !profile.pob_code.is_empty() {
+        profile.campaign_rewards = decode_pob_to_xml(&profile.pob_code)
+            .ok()
+            .and_then(|xml| campaign_rewards(&xml));
+    }
+}
+
 /// Parse a PoB2 XML document or share code into a normalized `CharacterProfile`.
 pub fn parse_pob_profile(
     raw_pob_or_xml: &str,
@@ -527,7 +584,14 @@ pub fn parse_pob_profile(
         .unwrap_or(auto_name);
 
     let pob_code = if raw_pob_or_xml.trim_start().starts_with('<') {
-        String::new()
+        if crate::pob_lab::enabled() {
+            use std::io::Write;
+            let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+            z.write_all(xml.as_bytes()).map_err(|e| e.to_string())?;
+            URL_SAFE_NO_PAD.encode(z.finish().map_err(|e| e.to_string())?)
+        } else {
+            String::new()
+        }
     } else {
         raw_pob_or_xml
             .chars()
@@ -547,6 +611,7 @@ pub fn parse_pob_profile(
         main_skill,
         has_stats,
         pob_code,
+        campaign_rewards: campaign_rewards(&xml),
         stats,
         attributes,
         resistances,
@@ -968,6 +1033,57 @@ pub async fn fetch_pobbin_or_passthrough(raw_input: &str) -> Result<(String, Str
     Ok((trimmed.to_string(), "pob".to_string(), String::new()))
 }
 
+#[cfg(test)]
+mod campaign_tests {
+    use super::*;
+
+    #[test]
+    fn only_allocated_rewards_on_the_active_tree_count() {
+        let xml = r#"<PathOfBuilding2>
+            <Build level="95"><PlayerStat stat="Spirit" value="100"/></Build>
+            <Tree activeSpec="2">
+                <Spec treeVersion="1_0" nodes="55625,48343"/>
+                <Spec treeVersion="1_0" nodes="1,34570, 22820,22820,146213">
+                    <Override nodeId="52660"/>
+                </Spec>
+            </Tree>
+        </PathOfBuilding2>"#;
+        let profile = parse_pob_profile(xml, None, "pob_file", "").unwrap();
+        assert_eq!(profile.campaign_rewards.unwrap(), ["winter-wolf", "ancient-vows"]);
+        assert!(campaign_rewards(&xml.replace("1_0", "0_5")).is_none());
+        assert!(campaign_rewards(&xml.replace("activeSpec=\"2\"", "activeSpec=\"3\"")).is_none());
+        assert!(campaign_rewards("<Build level=\"99\"/>").is_none());
+    }
+
+    #[test]
+    fn saved_share_codes_recover_rewards_without_reimporting() {
+        use flate2::{write::ZlibEncoder, Compression};
+        use std::io::Write;
+        let xml = br#"<PathOfBuilding2><Tree><Spec treeVersion="1_0" nodes="17386,34570,46213"/></Tree></PathOfBuilding2>"#;
+        let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(xml).unwrap();
+        let code = URL_SAFE_NO_PAD.encode(encoder.finish().unwrap());
+        let profile = parse_pob_profile(&code, None, "poe.ninja", "").unwrap();
+        let mut saved = serde_json::to_value(&profile).unwrap();
+        saved.as_object_mut().unwrap().remove("campaignRewards");
+        let mut old: CharacterProfile = serde_json::from_value(saved).unwrap();
+        backfill_campaign_rewards(&mut old);
+        assert_eq!(old.campaign_rewards, profile.campaign_rewards);
+        assert_eq!(old.campaign_rewards.unwrap(), ["winter-wolf", "gembloom", "candlemass"]);
+    }
+
+    #[test]
+    fn reward_nodes_map_to_distinct_checklist_entries() {
+        let catalog: serde_json::Value = serde_json::from_str(include_str!("../../ui/campaign.json")).unwrap();
+        let mut nodes = HashSet::new();
+        let mut ids = HashSet::new();
+        for &(node, id) in CAMPAIGN_NODES_1_0 {
+            assert!(nodes.insert(node) && ids.insert(id));
+            assert!(catalog["objectives"].as_array().unwrap().iter().any(|o| o["id"] == id));
+        }
+    }
+}
+
 /// Test-only starter profile for Rust unit tests (never shown in the live app UI).
 #[cfg(test)]
 pub fn sample_starter_profile() -> CharacterProfile {
@@ -983,6 +1099,7 @@ pub fn sample_starter_profile() -> CharacterProfile {
         main_skill: "Ice Shot".to_string(),
         has_stats: true,
         pob_code: String::new(),
+        campaign_rewards: None,
         stats: BuildStats {
             life: 2450.0,
             energy_shield: 420.0,

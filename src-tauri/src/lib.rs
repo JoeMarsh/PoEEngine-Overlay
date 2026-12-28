@@ -3,11 +3,15 @@
 //! `poe2_calcs`, `poe2_sim`, and `poe2_search`.
 
 pub mod alt_guide;
+mod campaign_log;
 pub mod client_log;
 mod copy_button;
 pub mod craft_guide;
 pub mod evaluator;
+mod pob_lab;
+mod local_equip;
 pub mod hover_ocr;
+mod loot_filter;
 pub mod meta_scorer;
 pub mod models;
 pub mod pob_import;
@@ -19,6 +23,7 @@ mod updater;
 pub mod weakest_slots;
 pub mod win_overlay;
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -46,7 +51,8 @@ use crate::models::{
     CharacterProfile, MetaCatalog, OverlaySettings, OverlayVerdict, TargetGuide,
 };
 use crate::pob_import::{
-    decode_pob_to_xml, equip_item_locally, fetch_pobbin_code, fetch_pobbin_or_passthrough,
+    backfill_campaign_rewards, decode_pob_to_xml, equip_item_locally, fetch_pobbin_code,
+    fetch_pobbin_or_passthrough,
     parse_pob_profile, parse_pobbin_id, parse_poeninja_character_url,
     parse_poeninja_title_chunk, profile_to_target_guide, scan_local_pob2_builds,
     LocalPobBuildFile,
@@ -76,12 +82,33 @@ pub struct PersistedData {
     pub profiles: Vec<CharacterProfile>,
     pub guides: Vec<TargetGuide>,
     pub settings: OverlaySettings,
+    // Independent of the imported profile so a refresh cannot erase live awards.
+    #[serde(default)]
+    pub logged_rewards: BTreeMap<String, BTreeSet<String>>,
+}
+
+impl PersistedData {
+    fn record_reward(&mut self, character: Option<&str>, objective: &str) -> bool {
+        if let Some(name) = character {
+            if let Some(profile) = self.profiles.iter().find(|p| p.id == self.active_build_id) {
+                let ninja = parse_poeninja_character_url(&profile.source_url);
+                let expected = ninja.as_ref().map_or(&profile.name, |url| &url.character);
+                if !expected.eq_ignore_ascii_case(name) {
+                    return false;
+                }
+            }
+        }
+        self.logged_rewards.entry(self.active_build_id.clone())
+            .or_default().insert(objective.to_owned())
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OverlayStateView {
+    pub preview_enabled: bool,
     pub active_build_id: String,
+    pub logged_rewards: BTreeSet<String>,
     pub profiles: Vec<CharacterProfile>,
     pub guides: Vec<TargetGuide>,
     pub settings: OverlaySettings,
@@ -124,12 +151,7 @@ impl AppState {
         let data_dir = resolve_data_dir();
         let _ = std::fs::create_dir_all(&data_dir);
 
-        let mut persisted = load_persisted(&data_dir).unwrap_or_else(|| PersistedData {
-            active_build_id: String::new(),
-            profiles: Vec::new(),
-            guides: Vec::new(),
-            settings: OverlaySettings::default(),
-        });
+        let mut persisted = load_persisted(&data_dir).unwrap_or_default();
         // Remove any legacy auto-seeded sample/demo profile cleanly
         persisted
             .profiles
@@ -146,11 +168,9 @@ impl AppState {
                 .unwrap_or_default();
         }
         if persisted.settings.trade_sync_token.is_empty() {
-            let nanos = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(1);
-            persisted.settings.trade_sync_token = format!("peo_{:x}", nanos);
+            let mut secret = [0u8; 24];
+            getrandom::fill(&mut secret).expect("Windows random source unavailable");
+            persisted.settings.trade_sync_token = secret.iter().map(|b| format!("{b:02x}")).collect();
         }
         let sync_token = persisted.settings.trade_sync_token.clone();
 
@@ -213,13 +233,17 @@ impl AppState {
         let d = self.data.read().unwrap();
         let ec = self.economy.read().unwrap();
         let gs = self.game_status.read().unwrap().clone();
-        let last = self.last_verdict.read().unwrap().clone();
+        let mut last = self.last_verdict.read().unwrap().clone();
 
         let active = d
             .profiles
             .iter()
             .find(|p| p.id == d.active_build_id)
             .or_else(|| d.profiles.first());
+        if pob_lab::enabled() {
+            let tier = pob_lab::current_tier(&d.settings,&gs);
+            last = last.filter(|v| v.comparison_context == pob_lab::context(active,&d.settings,&tier));
+        }
         let active_guide = d
             .guides
             .iter()
@@ -238,7 +262,9 @@ impl AppState {
             .unwrap_or_default();
 
         OverlayStateView {
+            preview_enabled: pob_lab::enabled(),
             active_build_id: d.active_build_id.clone(),
+            logged_rewards: d.logged_rewards.get(&d.active_build_id).cloned().unwrap_or_default(),
             profiles: d.profiles.clone(),
             guides: d.guides.clone(),
             settings: d.settings.clone(),
@@ -263,6 +289,12 @@ struct SyncAdapter {
 }
 
 impl SyncStore for SyncAdapter {
+    fn preview_profile(&self) -> Option<CharacterProfile> {
+        let d = self.data.read().ok()?;
+        if !d.settings.trade_sync_enabled || !pob_lab::enabled() { return None; }
+        d.profiles.iter().find(|p| p.id == d.active_build_id && !p.pob_code.is_empty()).cloned()
+    }
+
     fn get_snapshot(&self) -> SyncSnapshotPayload {
         let d = self.data.read().unwrap();
         SyncSnapshotPayload {
@@ -275,7 +307,8 @@ impl SyncStore for SyncAdapter {
     fn merge_profiles(&self, payload: SyncSnapshotPayload) -> Result<usize, String> {
         let mut d = self.data.write().map_err(|_| "Lock poisoned".to_string())?;
         let mut merged = 0usize;
-        for incoming in payload.builds {
+        for mut incoming in payload.builds {
+            backfill_campaign_rewards(&mut incoming);
             if let Some(existing) = d.profiles.iter_mut().find(|p| p.id == incoming.id) {
                 *existing = incoming;
             } else {
@@ -315,7 +348,11 @@ fn resolve_data_dir() -> PathBuf {
 
 fn load_persisted(dir: &PathBuf) -> Option<PersistedData> {
     let raw = std::fs::read_to_string(dir.join("state.json")).ok()?;
-    serde_json::from_str(&raw).ok()
+    let mut data: PersistedData = serde_json::from_str(&raw).ok()?;
+    for profile in &mut data.profiles {
+        backfill_campaign_rewards(profile);
+    }
+    Some(data)
 }
 
 fn load_economy(dir: &PathBuf) -> Option<EconomyCache> {
@@ -430,6 +467,9 @@ pub fn evaluate_four_layers_with_source(
     let total_local_ms = round2(total_t0.elapsed().as_secs_f64() * 1000.0);
 
     OverlayVerdict {
+        pob_metric: None,
+        pob_after: None,
+        comparison_context: pob_lab::context(active_profile, settings, effective_tier),
         verdict_code,
         verdict_label,
         verdict_reason,
@@ -886,10 +926,24 @@ fn equip_last_item(
     {
         let mut d = state.data.write().map_err(|_| "Lock failed".to_string())?;
         let active_id = d.active_build_id.clone();
+        if pob_lab::enabled() {
+            let tier = pob_lab::current_tier(&d.settings,&state.game_status.read().unwrap());
+            let p = d.profiles.iter().find(|p| p.id == active_id);
+            if lv.comparison_context != pob_lab::context(p,&d.settings,&tier)
+                || (lv.pob_metric.is_some() && slot != l1.matched_slot) {
+                return Err("Comparison changed. Check again.".into());
+            }
+        }
         if l1.build_id != active_id {
             return Err("Build changed. Check the item again.".to_string());
         }
         if let Some(prof) = d.profiles.iter_mut().find(|p| p.id == active_id) {
+            let updated_export = if lv.pob_after.is_some() {
+                Some(local_equip::replace(&prof.pob_code, &slot, &lv.raw_item_text)
+                    .ok_or("Cannot update the active gear set. Import a fresh PoB2 export.")?)
+            } else {
+                None
+            };
             equip_item_locally(
                 prof,
                 &slot,
@@ -905,6 +959,37 @@ fn equip_last_item(
                 l1.deltas.chaos_res,
                 l1.dps_pct,
             );
+            if let Some(a) = &lv.pob_after {
+                if let Some((code, id)) = updated_export {
+                    if let Some(eq) = prof.equipped_slots.iter_mut().find(|e| e.slot==slot) {
+                        let text = lv.raw_item_text.trim().replace('\r',"");
+                        eq.raw = if text.starts_with("Item Class:") {
+                            text.split_once('\n').map(|(_,s)|s.to_owned()).unwrap_or_default()
+                        } else { text };
+                        eq.item_id = id;
+                        prof.pob_code = code;
+                    }
+                }
+                prof.stats.life = a["Life"].as_f64().unwrap_or(prof.stats.life);
+                prof.stats.energy_shield = a["EnergyShield"].as_f64().unwrap_or(prof.stats.energy_shield);
+                prof.stats.spirit = a["Spirit"].as_f64().unwrap_or(prof.stats.spirit);
+                prof.stats.armour = a["Armour"].as_f64().unwrap_or(prof.stats.armour);
+                prof.stats.evasion = a["Evasion"].as_f64().unwrap_or(prof.stats.evasion);
+                prof.stats.mana_regen = a["ManaRegenRecovery"].as_f64().unwrap_or(prof.stats.mana_regen);
+                prof.stats.total_dps = a[lv.pob_metric.as_deref().unwrap_or("")].as_f64().unwrap_or(prof.stats.total_dps);
+                let r = &mut prof.resistances;
+                r.fire = a["FireResist"].as_f64().unwrap_or(r.fire);
+                r.cold = a["ColdResist"].as_f64().unwrap_or(r.cold);
+                r.lightning = a["LightningResist"].as_f64().unwrap_or(r.lightning);
+                r.chaos = a["ChaosResist"].as_f64().unwrap_or(r.chaos);
+                r.fire_overcap = a["FireResistOverCap"].as_f64().unwrap_or_default();
+                r.cold_overcap = a["ColdResistOverCap"].as_f64().unwrap_or_default();
+                r.lightning_overcap = a["LightningResistOverCap"].as_f64().unwrap_or_default();
+                r.chaos_overcap = a["ChaosResistOverCap"].as_f64().unwrap_or_default();
+                prof.stats.fire_res = r.fire;
+                prof.stats.cold_res = r.cold;
+                prof.stats.lightning_res = r.lightning;
+            }
         }
     }
     state.save_persisted();
@@ -1390,6 +1475,7 @@ fn delete_character(id: String, state: State<'_, AppState>) -> Result<OverlaySta
     {
         let mut d = state.data.write().map_err(|_| "Lock failed".to_string())?;
         d.profiles.retain(|p| p.id != id);
+        d.logged_rewards.remove(&id);
         if d.active_build_id == id {
             d.active_build_id = d.profiles.first().map(|p| p.id.clone()).unwrap_or_default();
         }
@@ -1800,6 +1886,17 @@ pub fn run() {
                 move |path_str, ev| {
                     let st = h_log_ev.state::<AppState>();
                     match ev {
+                        ClientLogEvent::CampaignReward { character, objective } => {
+                            let update = {
+                                let mut d = st.data.write().unwrap();
+                                if !d.record_reward(character.as_deref(), objective) {
+                                    return;
+                                }
+                                (d.active_build_id.clone(), d.logged_rewards[&d.active_build_id].clone())
+                            };
+                            st.save_persisted();
+                            let _ = h_log_ev.emit("campaign-progress", update);
+                        }
                         ClientLogEvent::LevelUp {
                             character,
                             level,
@@ -1995,7 +2092,12 @@ pub fn run() {
             updater::automatic_updates,
             #[cfg(windows)]
             updater::check_for_update,
+            #[cfg(windows)]
+            updater::restart_for_update,
             get_overlay_state,
+            pob_lab::preview_swap,
+            loot_filter::preview_loot_filter,
+            loot_filter::save_loot_filter,
             check_item_text,
             check_clipboard_now,
             get_craft_plan_for_item,
@@ -2034,6 +2136,24 @@ mod tests {
     use crate::win_overlay::{compute_smart_overlay_position, is_poe2_process_or_title, WorkRect};
     use flate2::read::GzDecoder;
     use std::io::Read;
+
+    #[test]
+    fn log_rewards_survive_refresh_and_stay_with_the_selected_character() {
+        let mut data = PersistedData::default();
+        let mut profile = sample_starter_profile();
+        profile.source_url = "https://poe.ninja/poe2/builds/league/character/account/RealName".into();
+        upsert_profile(&mut data, profile.clone(), true);
+        assert!(!data.record_reward(Some("Other"), "gembloom"));
+        assert!(data.record_reward(Some("realname"), "gembloom"));
+        assert!(!data.record_reward(Some("RealName"), "gembloom"));
+        assert!(data.record_reward(None, "crowbell"));
+        upsert_profile(&mut data, profile, true);
+        let restored: PersistedData = serde_json::from_str(&serde_json::to_string(&data).unwrap()).unwrap();
+        assert_eq!(restored.logged_rewards[&restored.active_build_id].len(), 2);
+        data.active_build_id.clear();
+        assert!(data.record_reward(None, "crowbell"));
+        assert_eq!(data.logged_rewards[""].len(), 1);
+    }
 
     fn load_test_fixtures() -> (
         TemplateTable,

@@ -190,6 +190,9 @@ pub struct CharacterProfile {
     pub has_stats: bool,
     #[serde(default)]
     pub pob_code: String,
+    /// Checklist IDs explicitly allocated in the imported active passive tree.
+    #[serde(default)]
+    pub campaign_rewards: Option<Vec<String>>,
     #[serde(default)]
     pub stats: BuildStats,
     #[serde(default)]
@@ -269,7 +272,7 @@ pub struct OverlaySettings {
     pub auto_dismiss_distance_px: i32,
     #[serde(default = "default_true")]
     pub check_game_copies: bool,
-    #[serde(default)]
+    #[serde(default = "default_copy_button")]
     pub copy_button: String, // empty = native Ctrl+Alt+C only
     #[serde(default)]
     pub ocr_enabled: bool,
@@ -294,6 +297,7 @@ pub struct OverlaySettings {
 }
 
 fn default_hotkey() -> String { String::new() }
+fn default_copy_button() -> String { "F3".to_string() }
 fn default_mouse_hotkey() -> String { "Mouse4".to_string() }
 fn default_mode() -> String { "balanced".to_string() }
 fn default_tier() -> String { "auto".to_string() }
@@ -319,7 +323,7 @@ impl Default for OverlaySettings {
             auto_dismiss_on_move: true,
             auto_dismiss_distance_px: 140,
             check_game_copies: true,
-            copy_button: String::new(),
+            copy_button: default_copy_button(),
             ocr_enabled: false,
             client_log_path: String::new(),
             pob_auto_watch: true,
@@ -566,6 +570,12 @@ pub struct PriceCheckVerdict {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OverlayVerdict {
+    #[serde(default)]
+    pub pob_metric: Option<String>,
+    #[serde(skip)]
+    pub comparison_context: String,
+    #[serde(skip)]
+    pub pob_after: Option<serde_json::Value>,
     pub verdict_code: String, // EQUIP | EQUIP_FIX | CRAFT | KEEP_ALT | KEEP_GUIDE | SELL | VENDOR
     pub verdict_label: String,
     pub verdict_reason: String,

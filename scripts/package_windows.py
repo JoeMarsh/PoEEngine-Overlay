@@ -76,6 +76,11 @@ def inventory(archive, version):
             seen.add(name.casefold())
             with source.open(item) as stream:
                 files[name] = encode(sha256(stream))
+    required = ("runtime/pob_worker.exe", "runtime/lua51.dll", "runtime/lua-utf8.dll",
+                "runtime/z.dll", "src/HeadlessWrapper.lua", "src/compare.lua", "LICENSE.md",
+                "src/TreeData/1_0/tree.lua", "revision.txt")
+    if any("resources/pob/" + path not in files for path in required):
+        raise ValueError("Missing PoB2 resources. Run scripts/stage_pob.py after the release build.")
     if not set((EXE, *DOCS)).issubset(files):
         raise ValueError("Incomplete package")
     with (archive.parent / EXE).open("rb") as stream:

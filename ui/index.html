@@ -8,7 +8,7 @@
 </head>
 <body>
   <div id="app" class="shell">
-    <!-- Top drag bar: toggles between Compact Cursor Card and Collapsible Hub Drawer -->
+    <!-- Top drag bar and overlay views -->
     <header class="topbar">
       <div class="brand" data-tauri-drag-region>
         <img class="brand-gem" src="icon32.png" width="19" height="19" alt="" draggable="false" data-tauri-drag-region />
@@ -19,6 +19,7 @@
       <button id="update-ready" class="update-ready" type="button" hidden>Update ready</button>
       <div class="topbar-actions">
         <button id="btn-mode-card" class="tab-btn active" title="Compact Cursor Card (maps / vendors / Ritual)">Card</button>
+        <button id="btn-mode-campaign" class="tab-btn" title="Campaign bonuses and permanent unlocks">Campaign</button>
         <button id="btn-mode-hub" class="tab-btn" title="Collapsible Hub Drawer (hideout / stash)">Hub</button>
         <button id="btn-pin" class="icon-btn" title="Pin: lock overlay at its current position and stop mouse-move auto-hide">Pin</button>
         <button id="btn-dismiss" class="icon-btn" aria-label="Hide to tray" title="Hide to tray (Esc)">−</button>
@@ -34,12 +35,38 @@
       <button id="btn-check-clip" class="btn btn-sm btn-gold" title="Evaluate current clipboard item">Check clip</button>
     </div>
 
+    <main id="view-campaign" class="panel">
+      <div class="campaign-head">
+        <h2>Campaign unlocks</h2>
+        <span id="campaign-total"></span>
+      </div>
+      <nav id="campaign-acts" aria-label="Campaign acts"></nav>
+      <div class="campaign-filters">
+        <label><input id="campaign-follow" type="checkbox" checked /> Follow zone</label>
+        <label><input id="campaign-hide" type="checkbox" /> Hide completed</label>
+        <button id="campaign-auto" class="btn btn-sm btn-gold" disabled>Use auto</button>
+      </div>
+      <div id="campaign-status" role="status">Loading campaign…</div>
+      <div id="campaign-list" tabindex="0" aria-label="Campaign objectives"></div>
+      <div id="campaign-save" role="status"></div>
+      <dialog id="campaign-review" aria-labelledby="campaign-review-title">
+        <h2 id="campaign-review-title">Use automatic tracking</h2>
+        <p>Choose which manual changes to remove across all acts. Only confirmed rewards are selected by default.</p>
+        <div id="campaign-options"></div>
+        <div class="campaign-review-actions">
+          <label><input id="campaign-all" type="checkbox" /> Select all</label>
+          <button id="campaign-cancel" class="btn btn-sm" autofocus>Cancel</button>
+          <button id="campaign-apply" class="btn btn-sm btn-gold">Apply</button>
+        </div>
+      </dialog>
+    </main>
+
     <!-- ================================================================
          PART 1: COMPACT CURSOR CARD (Maps / Vendors / Ritual)
          ================================================================ -->
     <main id="view-card" class="panel active">
       <div id="empty-card" class="empty-state">
-        <div class="empty-title" id="hotkey-hint">Hover an item and press Ctrl+Alt+C</div>
+        <div class="empty-title" id="hotkey-hint">Hover an item and press F3 or Ctrl+Alt+C</div>
         <p id="empty-card-sub" class="empty-sub">
           Import a character to compare gear. Meta value and prices work without one.
         </p>
@@ -70,6 +97,7 @@
             <span id="source-pill" class="pill pill-muted"></span>
           </div>
           <div id="verdict-reason" class="verdict-reason"></div>
+          <div id="pob-preview" class="verdict-reason" role="status" hidden></div>
 
           <!-- Layer 1: Active Character + Combat Sim -->
           <section id="layer1-box" class="layer-box">
@@ -165,12 +193,13 @@
     </main>
 
     <!-- ================================================================
-         PART 2: COLLAPSIBLE HUB DRAWER (Hideout / Stash - 3 Tabs)
+         PART 2: COLLAPSIBLE HUB DRAWER (Hideout / Stash)
          ================================================================ -->
     <main id="view-hub" class="panel">
       <nav class="hub-tabs">
         <button id="hub-tab-weakest" class="hub-tab active">Weakest Slots</button>
         <button id="hub-tab-craft" class="hub-tab">Craft Guide</button>
+        <button id="hub-tab-filter" class="hub-tab">Loot Filter <span class="filter-tag">Experimental</span></button>
         <button id="hub-tab-chars" class="hub-tab">Characters &amp; Settings</button>
       </nav>
 
@@ -240,7 +269,45 @@
         </div>
       </section>
 
-      <!-- HUB TAB 3: Characters & Settings -->
+      <!-- HUB TAB 3: Loot Filter -->
+      <section id="hub-panel-filter" class="hub-panel">
+        <div class="section-card">
+          <div class="section-head">Choose one or both</div>
+          <div class="form-grid">
+            <label>Character
+              <select id="filter-character" class="text-input"></select>
+            </label>
+            <label>Target build
+              <select id="filter-build" class="text-input"></select>
+            </label>
+          </div>
+          <label class="check-row"><input id="filter-similar" type="checkbox" checked /> Include similar rare weapons and armour</label>
+          <label class="check-row"><input id="filter-hide" type="checkbox" aria-describedby="filter-hide-note" /> Hide low-level armour in level 65+ areas</label>
+          <div class="layer-sub" id="filter-hide-note" hidden>Hides unmatched normal and magic helmets, body armour, gloves and boots below drop level 55 with no quality or sockets.</div>
+        </div>
+        <div class="section-card">
+          <div class="section-head-row">
+            <span>Filter preview <span class="filter-tag">Experimental</span></span>
+            <button id="btn-save-filter" class="btn btn-sm btn-gold" aria-describedby="filter-warning" disabled>Save .filter</button>
+          </div>
+          <div id="filter-warning">Selecting this filter in PoE2 replaces your usual highlights and sounds. It doesn’t flag valuable drops by price. Saving leaves your current filter intact.</div>
+          <div id="filter-status" class="status-line" role="status"></div>
+          <div id="filter-result" hidden>
+            <div class="layer-sub">Exact bases match at any rarity. Check rolls and unique names separately.</div>
+            <div class="filter-group" id="filter-targets"></div>
+            <div class="filter-group" id="filter-equipped"></div>
+            <div class="filter-group" id="filter-rares"></div>
+            <div class="pill-amber" id="filter-skipped" hidden></div>
+            <details id="filter-source">
+              <summary>View filter text</summary>
+              <textarea class="code-box" id="filter-text" rows="8" readonly spellcheck="false" aria-label="Generated filter text"></textarea>
+            </details>
+            <div class="layer-sub">Switch filters in PoE2 under Options → Game → Item Filter.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- HUB TAB 4: Characters & Settings -->
       <section id="hub-panel-chars" class="hub-panel">
         <!-- Import Character / Guide -->
         <div class="section-card">
@@ -277,7 +344,7 @@
             <label>Extra copy button
               <select id="set-copy-button" class="text-input" aria-describedby="copy-note">
                 <option value="">None</option>
-                <option>F3</option>
+                <option selected>F3</option>
                 <option>Mouse4</option>
                 <option>Mouse5</option>
                 <option>F2</option>
@@ -369,7 +436,7 @@
             <button id="btn-update" class="btn btn-sm btn-ghost" disabled>Check for updates</button>
           </div>
           <label class="check-row"><input id="auto-update" type="checkbox" disabled /> Automatically download updates from GitHub</label>
-          <div class="layer-sub">Verified updates apply the next time you open the overlay.</div>
+            <div class="layer-sub">Restart the overlay when convenient or let the update apply on your next launch.</div>
           <div id="update-status" class="status-line" role="status"></div>
         </div>
 
@@ -387,6 +454,7 @@
       </section>
     </main>
   </div>
+  <script src="campaign.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

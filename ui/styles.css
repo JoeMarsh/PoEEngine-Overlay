@@ -69,6 +69,12 @@ button:disabled { opacity: .55; cursor: default; }
   font-weight: 600;
 }
 .update-ready:hover { background: #255036; border-color: var(--green); }
+#btn-update.restart-ready {
+  color: #b6efc4;
+  background: #193724;
+  border-color: #447957;
+}
+#btn-update.restart-ready:hover { background: #255036; border-color: var(--green); }
 .topbar-actions { gap: 0; }
 .tab-btn, .icon-btn, .hub-tab {
   color: var(--muted);
@@ -195,12 +201,109 @@ summary.layer-title .pill:not(.pill-amber) { color: var(--muted); }
 .tier-tag { flex: none; }
 .tier-tag.t2 { color: var(--gold); }
 
+/* Keep navigation visible while the campaign list scrolls. */
+#view-campaign.active { display: flex; flex-direction: column; padding: 0 12px; }
+.campaign-head, .campaign-filters, .campaign-zone h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.campaign-head { padding: 11px 1px 9px; color: var(--muted); font-size: 12px; }
+.campaign-head h2 { margin: 0; color: var(--gold-bright); font: 18px Georgia, serif; }
+#campaign-acts { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
+#campaign-acts button {
+  padding: 4px 0;
+  color: var(--text);
+  border: 1px solid var(--border-soft);
+  background: var(--panel);
+}
+#campaign-acts button span { display: block; color: var(--muted); font-size: 11px; }
+#campaign-acts button[aria-pressed=true] {
+  color: var(--gold-bright);
+  background: #322c23;
+  border-color: var(--gold);
+}
+#campaign-acts button:hover, .campaign-task:hover { background-color: #ffffff0c; }
+.campaign-filters { padding: 5px 1px; font-size: 12px; }
+.campaign-filters label, .campaign-task { cursor: pointer; display: flex; gap: 7px; }
+.campaign-filters label { align-items: center; }
+#view-campaign input { accent-color: var(--gold); margin: 0; cursor: pointer; }
+#campaign-status, #campaign-save, .campaign-note { color: var(--muted); font-size: 11.5px; }
+#campaign-status:not(:empty) { padding: 0 0 7px; }
+#campaign-save { padding: 6px 0; border-top: 1px solid var(--border-soft); }
+#campaign-list { overflow-y: auto; min-height: 88px; flex: 1; scrollbar-width: thin; }
+.campaign-zone { margin-bottom: 8px; border: 1px solid var(--border-soft); }
+.campaign-zone h3 {
+  background: var(--card);
+  margin: 0;
+  padding: 5px 9px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.campaign-zone h3 span { margin-left: auto; color: var(--muted); font: 12px "Segoe UI", sans-serif; }
+.campaign-zone.here { border-color: var(--gold); }
+.campaign-zone.here h3 { background: #322c23; color: var(--gold-bright); }
+.campaign-zone small { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; }
+.campaign-task, .campaign-note { padding: 8px 9px; }
+.campaign-task + .campaign-task { border-top: 1px solid var(--border-soft); }
+.campaign-task input { align-self: flex-start; transform: translateY(2px); }
+.campaign-task strong { color: var(--gold-bright); font-weight: 600; }
+.campaign-source { color: var(--muted); font-size: 11px; margin-left: 4px; }
+.campaign-action { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+.campaign-task input:checked + span strong, .campaign-complete { color: var(--green); }
+.campaign-complete { padding: 6px 0 10px; text-align: center; }
+#campaign-auto { padding: 2px 6px; }
+#campaign-review {
+  width: min(390px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100vh - 24px);
+  padding: 12px;
+  border: 1px solid var(--gold);
+  background: var(--panel);
+  color: var(--text);
+}
+#campaign-review[open] { display: flex; flex-direction: column; }
+#campaign-review::backdrop { background: #000a; }
+#campaign-review h2 { font: 18px Georgia, serif; margin: 0; color: var(--gold-bright); }
+#campaign-review p { color: var(--muted); font-size: 12px; margin: 6px 0 10px; }
+#campaign-options { overflow-y: auto; scrollbar-width: thin; border-block: 1px solid var(--border); }
+#campaign-options .campaign-task { padding-inline: 3px; }
+.campaign-unconfirmed { color: var(--amber); }
+.campaign-review-actions, .campaign-review-actions label { display: flex; align-items: center; gap: 7px; }
+.campaign-review-actions { margin-top: 10px; }
+.campaign-review-actions label { cursor: pointer; margin-right: auto; }
+
 /* Hub and affix details */
 #view-hub { padding: 8px 10px; }
 .section-head-row, .section-head { font-weight: 600; color: var(--gold); margin-bottom: 6px; }
 .row-item { font-size: 12px; }
 .hub-tabs { display: flex; justify-content: space-between; }
 .hub-tab { padding: 6px 3px; }
+@media (max-width: 395px) {
+  .hub-tab { font-size: 11px; padding-inline: 1px; }
+}
+.filter-tag { color: var(--amber); font-size: 10px; font-weight: 500; }
+#hub-tab-filter .filter-tag { display: block; line-height: 1.15; }
+#filter-warning {
+  border-left: 2px solid var(--amber);
+  background: #ffcb780d;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+#filter-status { margin-bottom: 5px; user-select: text; }
+.filter-group {
+  margin: 9px 0;
+  padding-left: 9px;
+  border-left: 2px solid var(--match-color);
+  font-size: 12px;
+}
+.filter-group strong { display: block; color: var(--match-color); }
+#filter-targets { --match-color: #ffc75c; }
+#filter-equipped { --match-color: #61daff; }
+#filter-rares { --match-color: #84d791; }
+#filter-source { margin: 9px 0; }
+#filter-text { resize: vertical; }
 .live-price-box { padding-top: 6px; font-size: 12px; }
 .roll-bar-wrap {
   display: flex;
@@ -386,6 +489,15 @@ summary.layer-title .pill:not(.pill-amber) { color: var(--muted); }
   .char-ribbon { padding: 6px 8px; gap: 3px; }
   .hero-actions button { font-size: 11.5px; }
   .char-ribbon .btn, .btn-row .btn { font-size: 11.5px; padding: 3px 5px; }
+}
+@media (max-width: 430px) {
+  .brand-title { display: none; }
+}
+@media (max-height: 360px) {
+  .campaign-head, #campaign-save { display: none; }
+  #campaign-acts { margin-top: 4px; }
+  #campaign-acts button span { display: none; }
+  .campaign-filters { padding: 4px 0; }
 }
 
 #copy-controls, #ocr-controls { margin: 0 0 10px 20px; }

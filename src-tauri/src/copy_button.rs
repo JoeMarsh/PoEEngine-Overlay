@@ -258,14 +258,22 @@ mod tests {
     };
 
     #[test]
-    fn native_by_default_and_no_ocr_registration() {
+    fn f3_by_default_and_no_ocr_registration() {
         for s in [
             OverlaySettings::default(),
             serde_json::from_str("{}").unwrap(),
         ] {
-            assert!(s.check_game_copies && s.copy_button.is_empty());
+            assert!(s.check_game_copies);
+            assert_eq!(s.copy_button, "F3");
+            assert_eq!(button_code(&s.copy_button), Some(0x72));
             assert!(!s.ocr_enabled);
             assert_eq!(ocr_shortcut(&s).unwrap(), None);
+        }
+        for saved in ["", "F4", "Mouse5"] {
+            let settings: OverlaySettings = serde_json::from_value(
+                serde_json::json!({ "copyButton": saved })
+            ).unwrap();
+            assert_eq!(settings.copy_button, saved);
         }
         let mut s: OverlaySettings =
             serde_json::from_str(r#"{"checkGameCopies":false,"checkHotkey":"Alt+E"}"#).unwrap();
