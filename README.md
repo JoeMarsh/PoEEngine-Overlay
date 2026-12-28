@@ -43,7 +43,7 @@ The offline [campaign catalog](ui/campaign.json) uses PoE2 1.0 area names and qu
 
 1. In **Characters & Settings**, paste a full poe.ninja character link and select **Import & Sync**. A pasted PoB code alone has no link to refresh.
 2. Select **↻** beside the active build or **Refresh & Sync** beside any linked character to update it. The Overlay requests one refresh and waits for the export. This runs only on your click.
-3. If the poe.ninja window appears, sign in there or choose **Copy PoB** on the requested character page. The Overlay uses its own WebView2 session. A Chrome sign-in may not carry over.
+3. The Overlay collects the export automatically. If poe.ninja actually asks you to sign in, use its Overlay window. Sync resumes there after sign-in. A Chrome sign-in may not carry over to WebView2.
 
 On cooldown or pages without a refresh control, the Overlay can sync the last available export and labels it accordingly. Sync replaces local equipment edits with the site's exported gear. Closing the window before capture cancels the request. A failed refresh keeps the previous profile.
 

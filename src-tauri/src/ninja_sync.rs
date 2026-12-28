@@ -166,17 +166,20 @@ pub(super) async fn capture(
     .await;
     let _ = window.destroy();
     let message = outcome
-        .map_err(|_| "poe.ninja timed out. Check your sign-in and retry.")?
+        .map_err(|_| "poe.ninja timed out. Your saved character is unchanged.")?
         .map_err(|_| CANCELLED)??;
     let (kind, payload) = message.split_once('|').ok_or("Invalid poe.ninja reply.")?;
+    let unchanged = |reason: &str| format!("{reason} Your saved character is unchanged.");
     let note = match kind {
         "fresh" => "Refreshed and synced from poe.ninja.",
         "cooldown" => "poe.ninja is on cooldown. Synced the last available export.",
         "snapshot" => "Synced the available export. A new refresh could not be confirmed.",
         "manual" => "Synced the selected export from poe.ninja.",
-        "failed" => {
-            return Err("poe.ninja could not refresh. Your saved character is unchanged.".into())
-        }
+        "no_output" => return Err(unchanged("The poe.ninja export button did not respond.")),
+        "unavailable" => return Err(unchanged("poe.ninja did not provide a PoB2 export.")),
+        "invalid" => return Err(unchanged("poe.ninja returned an unreadable PoB2 export.")),
+        "ambiguous" => return Err(unchanged("Multiple poe.ninja exports found.")),
+        "failed" => return Err(unchanged("poe.ninja could not refresh.")),
         _ => return Err("Invalid poe.ninja response.".into()),
     };
     let code = if let Some(id) = parse_pobbin_id(payload) {

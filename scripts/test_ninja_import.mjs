@@ -17,21 +17,23 @@ function control(textContent) {
     getAttribute(key) { return this[key] ?? null; } };
 }
 
-function page({ html = old, hasRefresh = true, host = "poe.ninja", saved = false } = {}) {
-  let now = 0, tick = () => {}, clicks = 0;
+function page({ html = old, hasRefresh = true, host = "poe.ninja", saved = false, fetch } = {}) {
+  let now = 0, tick = () => {}, clicks = 0, firstFrame;
+  const frame = new Promise(resolve => { firstFrame = resolve; });
   const refresh = control("Refresh character");
   refresh.click = () => { clicks++; };
   const buttons = hasRefresh ? [refresh] : [];
   const alerts = [], inputs = [], writes = [], titles = [], fields = [];
   const root = {innerHTML: html};
-  const location = {protocol: "https:", hostname: host, pathname: path};
+  const location = {protocol: "https:", hostname: host, origin:"https://" + host, pathname: path};
   const window = {};
   window.top = window;
   const context = {
-    Blob, DecompressionStream, TextDecoder, atob, window, location,
+    Blob, DecompressionStream, TextDecoder, atob, window, location, fetch, AbortSignal,
     Date: {now: () => now}, getComputedStyle: () => ({}),
     sessionStorage: {getItem: () => saved ? "fixture" : null, setItem() {}},
     document: {
+      execCommand(command) { writes.push(command); },
       body: {}, readyState: "complete", documentElement: root, getElementById: () => ({}),
       querySelectorAll(selector) {
         if (selector.startsWith("input")) return inputs;
@@ -39,14 +41,17 @@ function page({ html = old, hasRefresh = true, host = "poe.ninja", saved = false
         if (selector.startsWith("span")) return fields;
         return buttons;
       },
-      set title(value) { titles.push(value); },
+      set title(value) {
+        titles.push(value);
+        if (value.startsWith("PE_POB:")) firstFrame();
+      },
     },
-    navigator: { clipboard: { async writeText(value) { writes.push(value); } } },
+    navigator: { clipboard: { async writeText(value) { writes.push(value); }, async write(items) { writes.push(items); } } },
     setTimeout(fn) { fn(); },
     setInterval(fn) { tick = fn; }, clearInterval() {},
   };
   runInNewContext("(" + script + ")(params)", {...context,params:{nonce:"fixture",path}});
-  return { refresh, root, buttons, alerts, inputs, fields, writes, location,
+  return { refresh, root, buttons, alerts, inputs, fields, writes, location, frame, document: context.document,
     clipboard: context.navigator.clipboard, clicks: () => clicks, shown: () => titles.includes("PE_SHOW:fixture"),
     async at(t) { now = t; await tick(); },
     result() {
@@ -201,8 +206,9 @@ test("reject ambiguous, invalid, oversized and unrelated exports", async () => {
     encoded("x".repeat(500000))]) {
     const p = page({html,hasRefresh:false});
     await p.at(3000);
-    assert.equal(p.result(),"");
-    assert.ok(p.shown());
+    await p.at(16000);
+    assert.equal(p.result(), html.startsWith(old) ? "ambiguous|" : "unavailable|");
+    assert.equal(p.shown(), false);
   }
 });
 
@@ -215,9 +221,128 @@ test("button-only export capture keeps the clipboard intact, explicit copy still
   assert.equal(p.result(),"snapshot|" + old);
   assert.deepEqual(p.writes,[]);
   const manual = page({html:"",hasRefresh:false});
+  manual.buttons.push(control("Sign in"));
   await manual.at(3300);
   assert.ok(manual.shown());
   await manual.clipboard.writeText(fresh);
   assert.equal(manual.result(),"manual|" + fresh);
   assert.deepEqual(manual.writes,[fresh]);
+});
+
+test("signed-in cooldown retries a late export once without another refresh or manual input", async () => {
+  const p = page();
+  let attempts = 0, copied;
+  const button = {...control("icon"), "aria-label":"Copy PoB code", click() { attempts++; }};
+  p.buttons.push(button);
+  await p.at(900);
+  p.refresh.textContent = "Refresh cooldown42s";
+  p.refresh.disabled = true;
+  await p.at(4800);
+  assert.equal(attempts,1);
+  assert.equal(p.result(),""); // ignore pre-refresh markup
+  await p.at(7300);
+  assert.ok(p.shown());
+  p.buttons[1] = {...control("Copy PoB code"), click() { attempts++; copied = p.clipboard.writeText(fresh); }};
+  await p.at(9100);
+  await copied;
+  assert.equal(p.result(),"cooldown|" + fresh);
+  assert.equal(attempts,2);
+  assert.equal(p.clicks(),1);
+  assert.deepEqual(p.writes,[]);
+});
+
+test("accept outgoing ClipboardItem or legacy selection from a nested label without writing", {timeout:3000}, async () => {
+  const code = encoded('<PathOfBuilding2 version="2"><Build\n level="18" className="Warrior"/></PathOfBuilding2>');
+  for (const mode of ["item","textarea","span"]) {
+    const p = page({html:"",hasRefresh:false});
+    let captured;
+    const button = {...control("Copy PoB code"), click() {
+      if (mode === "item") {
+        captured = p.clipboard.write([{types:["text/plain"], async getType() {return new Blob([code]);}}]);
+      } else {
+        if (mode === "textarea") p.document.activeElement = {matches:()=>true,value:code,selectionStart:0,selectionEnd:code.length};
+        else p.document.getSelection = () => code;
+        p.document.execCommand("copy");
+      }
+    }};
+    p.buttons.push(button,{...control("Copy PoB code"),closest:()=>button});
+    await p.at(3000);
+    await captured;
+    await p.frame;
+    assert.equal(p.result(),"snapshot|" + code);
+    assert.deepEqual(p.writes,[]);
+  }
+});
+
+test("resolve only a matching same-origin export, never launch Open in PoB", async () => {
+  for (const href of ["pob2://poeninja/Test-01","https://poe.ninja/poe2/pob/Test-01",
+    "https://other.invalid/poe2/pob/Test-01","pob2://poeninja/../Test-01"]) {
+    const requests = [];
+    const p = page({hasRefresh:false,html:"",fetch:async (url,options) => {
+      requests.push([url,options.mode,options.credentials,options.redirect]);
+      return new Response(fresh);
+    }});
+    p.buttons.push({...control("Open in PoB"),href,click(){assert.fail("external handler");}});
+    await p.at(3000);
+    if (href.includes("..") || href.includes("other")) {
+      assert.deepEqual(requests,[]);
+      assert.equal(p.result(),"");
+    } else {
+      assert.deepEqual(requests,[["https://poe.ninja/poe2/pob/raw/Test-01","same-origin","omit","error"]]);
+      assert.equal(p.result(),"snapshot|" + fresh);
+    }
+  }
+});
+
+test("bounded retries reject unusable outgoing text and never export from a changed route", async () => {
+  for (const mode of ["empty","invalid","navigation"]) {
+    const p = page({html:"",hasRefresh:false});
+    let attempts = 0;
+    p.buttons.push({...control("Copy PoB code"),click() {
+      attempts++;
+      if (mode === "invalid") p.clipboard.writeText("bad");
+      if (mode === "navigation") {
+        p.clipboard.writeText(fresh);
+        p.location.pathname += "Other";
+      }
+    }});
+    for (const t of [3000,6000,7400,12000,17000]) await p.at(t);
+    assert.equal(attempts,mode === "navigation" ? 1 : 2);
+    assert.equal(p.result(),mode === "invalid" ? "invalid|" : mode === "empty" ? "no_output|" : "");
+    assert.deepEqual(p.writes,[]);
+  }
+});
+
+test("reject ambiguous links, stale responses and oversized raw exports", async () => {
+  for (const mode of ["ambiguous","changed","oversized","offline"]) {
+    let requests = 0;
+    const p = page({html:"",hasRefresh:false,fetch:async () => {
+      requests++;
+      if (mode === "changed") p.location.pathname += "Other";
+      if (mode === "offline") throw Error("offline");
+      return new Response(mode === "oversized" ? fresh + " ".repeat(153581) : fresh);
+    }});
+    p.buttons.push({...control("Open in PoB"),href:"pob2://poeninja/Test-01"});
+    if (mode === "ambiguous") p.buttons.push({...control("Open in PoB"),href:"pob2://poeninja/Test-02"});
+    await p.at(3000);
+    await p.at(4400);
+    await p.at(16000);
+    assert.equal(requests,mode === "ambiguous" ? 0 : 1);
+    assert.equal(p.result(),mode === "ambiguous" ? "ambiguous|" : mode === "changed" ? "" : "unavailable|");
+    assert.deepEqual(p.writes,[]);
+  }
+});
+
+test("recognize a clickable wrapper with an icon and direct label, skip unrelated controls", async () => {
+  const p = page({hasRefresh:false,html:""});
+  let captured;
+  const div = {...control("iconCopy PoB code"),innerText:"Copy PoB code",matches:s=>s==="div,span",
+    childNodes:[{nodeType:1},{nodeType:3,nodeValue:"Copy PoB code"}],
+    click(){captured = p.clipboard.writeText(fresh);}};
+  p.buttons.push(div,{...control("Copy account name"),click(){assert.fail("wrong control");}},
+    {...control("Copy PoB code"),getClientRects:()=>[],click(){assert.fail("hidden copy");}});
+  await p.at(3000);
+  await captured;
+  assert.equal(p.result(),"snapshot|" + fresh);
+  assert.deepEqual(p.writes,[]);
 });

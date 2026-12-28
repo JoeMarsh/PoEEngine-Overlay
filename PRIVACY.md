@@ -58,7 +58,8 @@ page in the Overlay's WebView2 session. The page can load its normal third-party
 content. The Overlay requests a refresh when available, checks the export and
 saves the URL with the local profile. If the export is a pobb.in link, the
 Overlay retrieves it using the same path as a direct pobb.in import.
-Sync can capture the character page's **Copy PoB** output without reading
+Sync can fetch a linked PoB2 export directly from poe.ninja without cookies
+or capture the character page’s outgoing **Copy PoB** text without reading
 the system clipboard. You may need to sign in directly in that window.
 There is no scheduled character polling.
 

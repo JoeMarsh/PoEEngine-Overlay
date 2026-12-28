@@ -955,7 +955,7 @@
     if (listen) {
       try {
         await listen("ninja-attention", () => {
-          if (profileBusy) syncStatus("Check the poe.ninja window to sign in or choose Copy PoB.");
+          if (profileBusy) syncStatus("Waiting for the character export from poe.ninja…");
         });
         await listen("copy-button-error", (ev) => {
           $("latency-pill").textContent = $("latency-pill").title = ev.payload;
