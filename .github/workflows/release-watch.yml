@@ -1,0 +1,53 @@
+name: Release watch
+
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_run:
+    workflows: ["Build and Release Windows Overlay", "Sync Catalogs from PoE Engine"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Inspect release state without creating an alert
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+concurrency:
+  group: release-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    if: github.repository == 'JoeMarsh/PoEEngine-Overlay' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      # Always run trusted main. Never use artifacts or scripts from the triggering run.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            data
+      - name: Test alert logic offline
+        run: python3 -B -m unittest scripts.test_release_watch
+      - name: Check public releases and workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_ALERTS: ${{ vars.RELEASE_WATCH_ISSUES }}
+          SIGNATURE_ASSET_PATTERN: ${{ vars.OVERLAY_SIGNATURE_ASSET_PATTERN }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          args=()
+          if [[ "$ISSUE_ALERTS" == "true" && "$DRY_RUN" != "true" ]]; then
+            args+=(--notify)
+          fi
+          python3 -B scripts/release_watch.py "${args[@]}"
