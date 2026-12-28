@@ -9,7 +9,7 @@ function syncCharacter({ nonce, path }) {
   let requested = false;
   try { requested = sessionStorage.getItem(storageKey) === nonce; } catch {}
   let sent = false, scanning = false, shown = false, copyHook = false;
-  let before, completed, outcome, copyAt;
+  let before, completed, outcome, copyAt, manualOnly = false;
   const text = el => (el?.textContent || "").replace(/\s+/g, " ").trim();
   const controls = selector => [...document.querySelectorAll(selector)].filter(el =>
     el.getClientRects().length && getComputedStyle(el).visibility !== "hidden");
@@ -119,9 +119,9 @@ function syncCharacter({ nonce, path }) {
     const write = navigator.clipboard?.writeText?.bind(navigator.clipboard);
     const intercept = async value => {
       const code = String(value).trim();
-      if (!sent && target() && await valid(code)) {
-        const automatic = copyAt && Date.now() - copyAt < 2000;
-        send(automatic ? outcome : "manual", code);
+      const automatic = copyAt && !manualOnly && Date.now() - copyAt < 2000;
+      if (!sent && target()) {
+        if (await valid(code)) send(automatic ? outcome : "manual", code);
         if (automatic) return;
       }
       return write(value);
@@ -145,13 +145,23 @@ function syncCharacter({ nonce, path }) {
     try {
       const now = Date.now();
       const buttons = controls("button");
-      const refresh = buttons.find(el => /^refresh(?: character)?(?:$|\s+in\b|\s*[(\d])/i.test(label(el)) ||
+      const refresh = buttons.find(el => /^refresh(?: character)?(?:$|\s+(?:in\b|cooldown)|\s*[(\d])/i.test(label(el)) ||
         /^refreshing\b/i.test(label(el)));
+      const copy = controls("button,a,[role=button]").filter(el =>
+        /^copy (?:to )?pob2?(?: code)?$/i.test(label(el)) && !disabled(el));
+      // An unsuccessful refresh must never overwrite saved gear automatically.
+      // Keep the requested page open for an explicit export if one is available.
+      const offerSnapshot = () => {
+        if (!copy.length || !copyHook) return send("failed");
+        manualOnly = true;
+        reveal("Refresh not confirmed. Click Copy PoB code to sync the displayed gear, or close to cancel.");
+      };
+      if (manualOnly) return;
       const alerts = controls('[role=alert],.alert').map(text).join(" ");
       const limited = /cooldown|too many requests|(?:wait|try again in).*\d/i.test(alerts);
       if (/(?:refresh|fetch).*(?:failed|error)|(?:failed|unable) to (?:refresh|fetch)/i.test(alerts))
-        return send("failed");
-      if (controls("a,button").some(el => /^(?:sign in|log ?in)(?: with path of exile)?$/i.test(label(el))) && !refresh)
+        return offerSnapshot();
+      if (!refresh && !copy.length && controls("a,button").some(el => /^(?:sign in|log ?in)(?: with path of exile)?$/i.test(label(el))))
         return reveal("Sign in to poe.ninja to continue syncing.");
       if (document.readyState === "loading" || now - started < 650) return;
       if (!outcome) {
@@ -185,7 +195,7 @@ function syncCharacter({ nonce, path }) {
             before.disabled = true;
             if (now - before.at > 3500) outcome = "cooldown";
           }
-          if (!outcome && now - before.at > 12000) return send("failed");
+          if (!outcome && now - before.at > 12000) return offerSnapshot();
           if (!outcome) return;
         }
       }
@@ -194,7 +204,6 @@ function syncCharacter({ nonce, path }) {
         if (await valid(value)) exports.push(value);
       }
       if (exports.length === 1) return send(outcome, exports[0]);
-      const copy = buttons.filter(el => /^copy (?:to )?pob2?(?: code)?$/i.test(label(el)) && !disabled(el));
       if (!exports.length && copy.length === 1 && !copyAt && copyHook) {
         copyAt = now;
         copy[0].click();

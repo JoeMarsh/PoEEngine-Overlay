@@ -108,6 +108,33 @@ test("respect cooldown and never click twice after navigation", async () => {
   }
 });
 
+test("a refresh replaced by Refresh cooldown can sync a button-only export", async () => {
+  const p = page({html:""});
+  let copy;
+  p.buttons.push({...control("Copy PoB code"),click(){copy = p.clipboard.writeText(fresh);}});
+  await p.at(900);
+  assert.equal(p.clicks(),1);
+  p.refresh.textContent = "Refresh cooldown48s";
+  p.refresh.disabled = true;
+  await p.at(1500);
+  await p.at(5000);
+  await p.at(14000);
+  await copy;
+  assert.equal(p.result(),"cooldown|" + fresh);
+  assert.deepEqual(p.writes,[]);
+  assert.equal(p.clicks(),1);
+});
+
+test("an existing cooldown wins over an unrelated login link", async () => {
+  const p = page();
+  p.buttons.push(control("Log in"));
+  p.refresh.textContent = "Refresh cooldown 48s";
+  await p.at(3000);
+  assert.equal(p.result(),"cooldown|" + old);
+  assert.equal(p.clicks(),0);
+  assert.equal(p.shown(),false);
+});
+
 test("failed or unconfirmed refresh never reports the pre-click export as fresh", async () => {
   for (const error of [true,false]) {
     const p = page();
@@ -116,6 +143,22 @@ test("failed or unconfirmed refresh never reports the pre-click export as fresh"
     await p.at(error ? 1200 : 14000);
     assert.equal(p.result(),"failed|");
     assert.equal(p.clicks(),1);
+  }
+});
+
+test("if refresh fails, the user can still explicitly choose the displayed export", async () => {
+  for (const error of [true,false]) {
+    const p = page();
+    p.buttons.push({...control("Copy PoB code"),click(){assert.fail("no automatic fallback");}});
+    await p.at(900);
+    if (error) p.alerts.push(control("Failed to refresh character"));
+    await p.at(error ? 1200 : 14000);
+    await p.at(16000);
+    assert.ok(p.shown());
+    assert.equal(p.result(),"");
+    await p.clipboard.writeText(old);
+    assert.equal(p.result(),"manual|" + old);
+    assert.deepEqual(p.writes,[old]);
   }
 });
 

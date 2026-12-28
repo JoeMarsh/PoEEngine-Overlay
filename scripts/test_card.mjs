@@ -65,6 +65,32 @@ test("successive in-game checks replace a clipboard result and identify their so
   }
 });
 
+test("craft preview keeps a small item gain distinct from losing to equipped gloves", () => {
+  const preview = {};
+  const window = {};
+  const document = { getElementById: () => preview };
+  vm.runInNewContext(script.replace("  init();", "  window.render = renderCraftPreview;"), {window,document});
+  const item = {rarity:"NORMAL"};
+  const layer = card(-1.1, null, "Gloves").layer1Active;
+  const cp = {modeled:true, itemChanges:["+1 EV"], compositePct:-1, dpsPct:0, ehpPct:-3};
+  layer.craftPotential = cp;
+  window.render({item}, layer);
+  assert.equal(preview.hidden,false);
+  assert.match(preview.innerHTML, /\+1 EV/);
+  assert.match(preview.innerHTML, /vs equipped -1\.1% → .*neg.*-1\.0%/);
+  assert.match(preview.innerHTML, /DPS 0\.0% · EHP -3\.0%/);
+  for (const [verdict,active] of [
+    [{item},null], [{item},{...layer,craftPotential:{...cp,modeled:false}}],
+    [{item},{...layer,buildBreakers:[{code:"req_level"}]}],
+    [{item,pobMetric:"FullDPS"},layer], [{item,checkSource:"ocr"},layer],
+    [{item:{corrupted:true}},layer], [{item:{mirrored:true}},layer]
+  ]) {
+    window.render(verdict,active);
+    assert.equal(preview.hidden,true);
+    assert.equal(preview.textContent,"");
+  }
+});
+
 test("comparison only names a winner for usable items in the same slot", () => {
   const nodes = {};
   const document = {

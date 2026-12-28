@@ -413,6 +413,9 @@ pub fn build_one_line_craft_hint(item: &ParsedItem, l1_craft_notes: &[String]) -
     if item.corrupted || item.mirrored {
         return "Corrupted or mirrored · Cannot craft".to_string();
     }
+    if item.unidentified {
+        return "Identify item to see crafting options".to_string();
+    }
     if matches!(item.rarity, ItemRarity::Unique | ItemRarity::Relic) {
         if !l1_craft_notes.is_empty() {
             return format!("Check {}", l1_craft_notes.join(" + "));
@@ -428,8 +431,12 @@ pub fn build_one_line_craft_hint(item: &ParsedItem, l1_craft_notes: &[String]) -
             parts.push(note.as_str());
         }
     }
-    if item.item_level == 0 || !slots_known(item) {
-        parts.push("Ctrl+Alt+C for craft details");
+    if item.item_level == 0 {
+        parts.push("Item level unknown");
+    } else if matches!(item.rarity, ItemRarity::Normal) {
+        parts.push("Normal base · No explicit mods");
+    } else if !slots_known(item) {
+        parts.push("Affix slots unknown");
     } else if item.item_level >= 72 {
         parts.push(match (op > 0, os > 0) {
             (true, false) => "Sinistral Exalt or Desecrate",
@@ -468,14 +475,12 @@ pub fn build_craft_plan_for_item(
     let (guaranteed_gain_summary, g_dps, g_ehp, l1_notes) = if item.corrupted || item.mirrored || item.unidentified {
         (None, 0.0, 0.0, Vec::new())
     } else if let Some(ref a) = l1 {
-        if let Some(ref cp) = a.craft_potential {
+        if let Some(cp) = a.craft_potential.as_ref().filter(|cp| cp.modeled) {
             (
                 Some(format!(
-                    "{} -> DPS {:+.1}%, EHP {:+.1}% ({:+.1}% gain)",
-                    cp.notes.join(" + "),
-                    cp.dps_pct - a.dps_pct,
-                    cp.ehp_pct - a.ehp_pct,
-                    cp.gain_over_current
+                    "{} · Overall {:+.1}% → {:+.1}% vs equipped · DPS {:+.1}% · EHP {:+.1}%",
+                    cp.notes.iter().filter(|n| !n.contains(" open ")).cloned().collect::<Vec<_>>().join(" + "),
+                    a.composite_pct, cp.composite_pct, cp.dps_pct, cp.ehp_pct
                 )),
                 round1(cp.dps_pct - a.dps_pct),
                 round1(cp.ehp_pct - a.ehp_pct),

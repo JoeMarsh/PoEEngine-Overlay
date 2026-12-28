@@ -228,7 +228,7 @@
 
     if (plan.guaranteedGainSummary) {
       $("craft-guaranteed").classList.remove("hidden");
-      $("craft-guaranteed").innerHTML = `<strong>Estimated gain</strong> ${esc(plan.guaranteedGainSummary)}`;
+      $("craft-guaranteed").innerHTML = `<strong>Craft estimate</strong> ${esc(plan.guaranteedGainSummary)}`;
     } else {
       $("craft-guaranteed").classList.add("hidden");
     }
@@ -557,6 +557,21 @@
     }
   }
 
+  function renderCraftPreview(v, active) {
+    const preview = $("craft-preview");
+    preview.hidden = true;
+    preview.textContent = "";
+    const cp = active?.craftPotential;
+    if (!cp?.modeled || !active.matchedSlot || v.pobMetric || v.checkSource === "ocr" ||
+        v.item.corrupted || v.item.mirrored || unmetRequirements(active) ||
+        ![active.compositePct, cp.compositePct, cp.dpsPct, cp.ehpPct].every(Number.isFinite)) return;
+    const changes = cp.itemChanges?.length ? " · " + esc(cp.itemChanges.join(" · ")) : "";
+    const after = cp.compositePct;
+    preview.innerHTML = `Est. after craft${changes}<br>Overall vs equipped ${fmtPct(active.compositePct)} → <strong class="${clsSign(after)}">${fmtPct(after)}</strong> · DPS ${fmtPct(cp.dpsPct)} · EHP ${fmtPct(cp.ehpPct)}`;
+    preview.title = "Local estimate for quality and runes only. Random affix rolls are excluded.";
+    preview.hidden = false;
+  }
+
   function renderVerdict(v) {
     if (currentVerdict?.rawItemText !== v.rawItemText) $("view-card").scrollTop = 0;
     currentVerdict = v;
@@ -580,13 +595,17 @@
       v.item.name && v.item.name !== v.item.baseName
         ? `${v.item.name} · ${v.item.baseName}`
         : v.item.baseName || v.item.name;
+    const normalBase = v.item.rarity === "NORMAL" && v.item.itemClass !== "Currency";
+    $("source-pill").hidden = normalBase && v.checkSource !== "ocr";
     $("source-pill").textContent =
       v.checkSource === "ocr"
         ? "OCR estimate"
+        : normalBase ? ""
         : v.item.hasAdvancedModInfo
         ? "Advanced"
         : "Standard";
-    const copyType = v.item.hasAdvancedModInfo ? "Ctrl+Alt+C" : "Ctrl+C";
+    const copyType = normalBase ? "No explicit modifiers" :
+      v.item.hasAdvancedModInfo ? "Advanced modifier details" : "No advanced modifier details";
     $("source-pill").title = v.checkSource === "ocr" ? "Copy for exact stats"
       : v.checkSource === "hotkey" ? "In-game shortcut · " + copyType
       : v.checkSource === "clipboard" ? "Check clip · " + copyType : copyType;
@@ -614,6 +633,7 @@
     const currency = v.item.itemClass === "Currency";
     const missingStats = profile?.hasStats === false;
     const l1 = currency || missingStats ? null : v.layer1Active;
+    renderCraftPreview(v, l1);
     $("btn-pin-compare").disabled = currency || missingStats;
     $("btn-equip-now").hidden = currency;
     $("btn-pin-compare").hidden = currency;

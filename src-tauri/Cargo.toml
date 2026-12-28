@@ -1,7 +1,7 @@
 [package]
 name = "poe2_overlay"
 default-run = "poe2_overlay"
-version = "0.1.5"
+version = "0.1.6"
 description = "Lightweight, GGG ToS-safe in-game upgrade overlay for Path of Exile 2"
 authors = ["Joe Marsh"]
 license = "Apache-2.0"

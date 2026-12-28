@@ -2118,6 +2118,26 @@ Item Level: 82
     }
 
     #[test]
+    fn normal_gloves_preview_quality_without_requiring_affix_headers() {
+        let (tbl, meta, pools, econ, prof) = load_test_fixtures();
+        let raw = "Item Class: Gloves\nRarity: Normal\nSuperior Suede Bracers\n--------\nQuality: +10% (augmented)\nEvasion Rating: 11 (augmented)\n--------\nItem Level: 20";
+        let item = parse_clipboard_item(&tbl, raw);
+        assert!(!item.has_advanced_mod_info);
+        let hint = build_one_line_craft_hint(&item, &[]);
+        assert!(hint.contains("Normal base") && !hint.contains("Ctrl"), "{hint}");
+        let layer = evaluate_active_character(&tbl, raw, &item, &prof, "balanced", "off", false);
+        let cp = layer.craft_potential.expect("quality preview");
+        assert!(cp.modeled);
+        assert!(cp.item_changes.iter().any(|stat| stat.ends_with(" EV")), "{:?}", cp.item_changes);
+        let plan = build_craft_plan_for_item(&tbl, &pools, &meta, &econ, raw, Some(&prof), "Standard", "balanced");
+        assert_ne!(plan.craft_verdict, "CHECK_ITEM");
+        assert!(plan.guaranteed_gain_summary.unwrap().contains("vs equipped"));
+        let finished = raw.replace("+10%", "+20%");
+        let item = parse_clipboard_item(&tbl, &finished);
+        assert!(evaluate_active_character(&tbl, &finished, &item, &prof, "balanced", "off", false).craft_potential.is_none());
+    }
+
+    #[test]
     fn test_weakest_slots_and_craft_guide_real_mod_pools() {
         let (tbl, meta, pools, econ, prof) = load_test_fixtures();
         assert!(pools.categories.len() >= 20, "expected >=20 craft pool categories");

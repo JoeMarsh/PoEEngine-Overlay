@@ -413,6 +413,11 @@ pub struct BuildBreakerWarning {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CraftPotentialView {
+    /// True when quality or runes were evaluated. Open affixes alone are informational.
+    #[serde(default)]
+    pub modeled: bool,
+    #[serde(default)]
+    pub item_changes: Vec<String>,
     pub composite_pct: f64,
     pub dps_pct: f64,
     pub ehp_pct: f64,

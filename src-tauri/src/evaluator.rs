@@ -1303,7 +1303,7 @@ pub fn evaluate_active_character(
 
     // Craft / socket / quality / open-affix potential
     let mut craft_potential = None;
-    if !cand.corrupted && !cand.mirrored {
+    if !cand.corrupted && !cand.mirrored && !cand.unidentified {
         let mut open_notes = Vec::new();
         if let Some(op) = cand.open_prefixes {
             if op > 0 {
@@ -1329,18 +1329,38 @@ pub fn evaluate_active_character(
             let (c_dps, c_ehp, c_comp, _, _, _, _, _) =
                 eval_slot_pair_fast(tbl, &crafted_parsed, old_parsed.as_ref(), profile, mode);
             let gain = round2(c_comp - composite_pct);
-            notes.extend(open_notes);
-            if gain >= 0.8 || !notes.is_empty() {
-                craft_potential = Some(CraftPotentialView {
-                    composite_pct: c_comp,
-                    dps_pct: c_dps,
-                    ehp_pct: c_ehp,
-                    gain_over_current: gain,
-                    notes,
-                });
+            let mut item_changes = Vec::new();
+            if let (Some(a), Some(b)) = (&cand.armour_data, &crafted_parsed.armour_data) {
+                for (stat, diff) in [
+                    ("AR", b.armour - a.armour),
+                    ("EV", b.evasion - a.evasion),
+                    ("ES", b.energy_shield - a.energy_shield),
+                ] {
+                    if diff.abs() >= 0.5 {
+                        item_changes.push(format!("{diff:+.0} {stat}"));
+                    }
+                }
             }
+            if let (Some(a), Some(b)) = (&cand.weapon_data, &crafted_parsed.weapon_data) {
+                let diff = b.total_dps - a.total_dps;
+                if diff.abs() >= 0.05 {
+                    item_changes.push(format!("{diff:+.1} weapon DPS"));
+                }
+            }
+            notes.extend(open_notes);
+            craft_potential = Some(CraftPotentialView {
+                modeled: true,
+                item_changes,
+                composite_pct: c_comp,
+                dps_pct: c_dps,
+                ehp_pct: c_ehp,
+                gain_over_current: gain,
+                notes,
+            });
         } else if !open_notes.is_empty() {
             craft_potential = Some(CraftPotentialView {
+                modeled: false,
+                item_changes: Vec::new(),
                 composite_pct,
                 dps_pct,
                 ehp_pct,
