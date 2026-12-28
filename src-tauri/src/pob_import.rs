@@ -188,6 +188,10 @@ fn decode_base64_flexible(raw: &str) -> Result<Vec<u8>, String> {
 
 /// Decode a PoB2 share code or raw XML into clean UTF-8 XML text.
 pub fn decode_pob_to_xml(raw_input: &str) -> Result<String, String> {
+    decode_with_limit(raw_input, u64::MAX)
+}
+
+pub(crate) fn decode_with_limit(raw_input: &str, limit: u64) -> Result<String, String> {
     let trimmed = raw_input.trim();
     if trimmed.is_empty() {
         return Err("Paste a PoB2 share code, PoB2 XML, or pobb.in link.".to_string());
@@ -199,13 +203,13 @@ pub fn decode_pob_to_xml(raw_input: &str) -> Result<String, String> {
 
     // Try standard zlib first (PoB2 default), then raw deflate, then gzip
     let mut xml = String::new();
-    if ZlibDecoder::new(&bytes[..]).read_to_string(&mut xml).is_ok()
+    if ZlibDecoder::new(&bytes[..]).take(limit).read_to_string(&mut xml).is_ok()
         && xml.contains("<PathOfBuilding")
     {
         return Ok(xml);
     }
     xml.clear();
-    if DeflateDecoder::new(&bytes[..])
+    if DeflateDecoder::new(&bytes[..]).take(limit)
         .read_to_string(&mut xml)
         .is_ok()
         && xml.contains("<PathOfBuilding")
@@ -213,7 +217,7 @@ pub fn decode_pob_to_xml(raw_input: &str) -> Result<String, String> {
         return Ok(xml);
     }
     xml.clear();
-    if GzDecoder::new(&bytes[..]).read_to_string(&mut xml).is_ok()
+    if GzDecoder::new(&bytes[..]).take(limit).read_to_string(&mut xml).is_ok()
         && xml.contains("<PathOfBuilding")
     {
         return Ok(xml);

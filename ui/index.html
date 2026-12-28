@@ -31,9 +31,12 @@
     <div class="char-ribbon">
       <label class="ribbon-label" for="active-char-select">Build</label>
       <select id="active-char-select" class="ribbon-select"></select>
+      <button type="button" id="btn-ninja-sync" class="btn btn-sm" hidden aria-label="Refresh &amp; Sync from poe.ninja" title="Refresh &amp; Sync from poe.ninja">↻</button>
       <button id="btn-goto-import" class="btn btn-sm btn-blue" title="Import your PoB2, pobb.in, or poe.ninja character">Import</button>
       <button id="btn-check-clip" class="btn btn-sm btn-gold" title="Evaluate current clipboard item">Check clip</button>
     </div>
+
+    <div id="ninja-status" role="status" hidden></div>
 
     <main id="view-campaign" class="panel">
       <div class="campaign-head">
@@ -319,7 +322,7 @@
             <button id="btn-import-guide" class="btn btn-sm btn-ghost">Import as Target Guide</button>
             <button id="btn-scan-pob" class="btn btn-sm btn-ghost">Scan PoB2 Folder</button>
           </div>
-          <div id="import-status" class="status-line"></div>
+          <div id="import-status" role="status" class="status-line"></div>
           <div id="pob-files-list" class="list-box"></div>
         </div>
 

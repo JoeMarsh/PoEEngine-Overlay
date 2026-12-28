@@ -39,6 +39,14 @@ Existing manual selections survive upgrades. To switch them to automatic trackin
 
 The offline [campaign catalog](ui/campaign.json) uses PoE2 1.0 area names and quest bonuses from the build engine’s Path of Building data. The [campaign reward guide](https://goffmeta.com/poe-2/guides/campaign-permanent-rewards), [quest bonus reference](https://allthings.how/path-of-exile-2-permanent-quest-bonuses/) and [PoE2DB act data](https://poe2db.tw/us/Act_4) were used to check the routes. The checklist covers campaign rewards and services, excluding endgame Expedition boons and Atlas progression.
 
+## Link a poe.ninja character
+
+1. In **Characters & Settings**, paste a full poe.ninja character link and select **Import & Sync**. A pasted PoB code alone has no link to refresh.
+2. Select **↻** beside the active build or **Refresh & Sync** beside any linked character to update it. The Overlay requests one refresh and waits for the export. This runs only on your click.
+3. If the poe.ninja window appears, sign in there or choose **Copy PoB** on the requested character page. The Overlay uses its own WebView2 session. A Chrome sign-in may not carry over.
+
+On cooldown or pages without a refresh control, the Overlay can sync the last available export and labels it accordingly. Sync replaces local equipment edits with the site's exported gear. Closing the window before capture cancels the request. A failed refresh keeps the previous profile.
+
 ## Generate a loot filter (Experimental)
 
 Selecting this filter replaces your usual highlights and sounds in PoE2. It has no price-based alerts. Keep your regular filter available. Saving the file leaves the active filter unchanged.
@@ -81,7 +89,7 @@ of `Pathofexile2BuildEngine` at `../Pathofexile2BuildEngine`.
 
 ```powershell
 # Test the card and offline campaign checklist with Node.js
-node --test scripts/test_card.mjs scripts/test_campaign.mjs
+node --test scripts/test_card.mjs scripts/test_campaign.mjs scripts/test_ninja_import.mjs
 
 # Run full Rust unit, 4-layer verdict, Craft Guide, Client.txt, OCR, and <1 ms latency tests
 cd src-tauri

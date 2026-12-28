@@ -93,7 +93,7 @@ jobs:
 
       - name: Test the update badge and release signing with disposable keys
         working-directory: PoEEngine-Overlay
-        run: node --test scripts/test_sign_update.mjs scripts/test_update_badge.mjs scripts/test_campaign.mjs scripts/test_card.mjs
+        run: node --test scripts/test_sign_update.mjs scripts/test_update_badge.mjs scripts/test_campaign.mjs scripts/test_card.mjs scripts/test_ninja_import.mjs
 
       - name: Run Rust unit, 4-layer verdict, OCR, and Craft Guide tests
         working-directory: PoEEngine-Overlay/src-tauri

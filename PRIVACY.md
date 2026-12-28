@@ -51,6 +51,17 @@ automatic requests for this portable copy. A manual check still contacts GitHub.
    keep separate profiles. You can manually copy a PoB2 code from the extension
    and paste it into the overlay's Import screen without enabling the bridge.
 
+## Linked poe.ninja characters
+
+Choosing **Import & Sync**, **Refresh & Sync** or **↻** opens the linked character
+page in the Overlay's WebView2 session. The page can load its normal third-party
+content. The Overlay requests a refresh when available, checks the export and
+saves the URL with the local profile. If the export is a pobb.in link, the
+Overlay retrieves it using the same path as a direct pobb.in import.
+Sync can capture the character page's **Copy PoB** output without reading
+the system clipboard. You may need to sign in directly in that window.
+There is no scheduled character polling.
+
 ## Local campaign and game status
 
 The overlay reads the last 256 KiB of PoE2’s `Client.txt` when it starts watching

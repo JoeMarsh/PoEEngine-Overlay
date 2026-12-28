@@ -14,6 +14,7 @@ pub mod hover_ocr;
 mod loot_filter;
 pub mod meta_scorer;
 pub mod models;
+mod ninja_sync;
 pub mod pob_import;
 pub mod pob_watcher;
 pub mod price_check;
@@ -51,10 +52,10 @@ use crate::models::{
     CharacterProfile, MetaCatalog, OverlaySettings, OverlayVerdict, TargetGuide,
 };
 use crate::pob_import::{
-    backfill_campaign_rewards, decode_pob_to_xml, equip_item_locally, fetch_pobbin_code,
+    backfill_campaign_rewards, equip_item_locally, fetch_pobbin_code,
     fetch_pobbin_or_passthrough,
     parse_pob_profile, parse_pobbin_id, parse_poeninja_character_url,
-    parse_poeninja_title_chunk, profile_to_target_guide, scan_local_pob2_builds,
+    profile_to_target_guide, scan_local_pob2_builds,
     LocalPobBuildFile,
 };
 use crate::pob_watcher::spawn_pob_folder_watcher;
@@ -106,6 +107,8 @@ impl PersistedData {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OverlayStateView {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sync_note: Option<&'static str>,
     pub preview_enabled: bool,
     pub active_build_id: String,
     pub logged_rewards: BTreeSet<String>,
@@ -262,6 +265,7 @@ impl AppState {
             .unwrap_or_default();
 
         OverlayStateView {
+            sync_note: None,
             preview_enabled: pob_lab::enabled(),
             active_build_id: d.active_build_id.clone(),
             logged_rewards: d.logged_rewards.get(&d.active_build_id).cloned().unwrap_or_default(),
@@ -1005,8 +1009,7 @@ fn normalize_source_url(url: &str) -> String {
         .to_string()
 }
 
-/// Upsert a parsed profile cleanly (updates existing matching `source_url` or same `poe.ninja`
-/// name in place, matching `PoEEngine-Trade`'s behavior).
+/// Match linked characters by URL. Different profiles may share a custom label.
 fn upsert_profile(d: &mut PersistedData, mut prof: CharacterProfile, activate: bool) {
     let norm_url = normalize_source_url(&prof.source_url);
     if !norm_url.is_empty() {
@@ -1017,10 +1020,6 @@ fn upsert_profile(d: &mut PersistedData, mut prof: CharacterProfile, activate: b
             || (!norm_url.is_empty()
                 && !b.source_url.is_empty()
                 && normalize_source_url(&b.source_url).eq_ignore_ascii_case(&norm_url))
-            || (prof.source == "poe.ninja"
-                && b.source == "poe.ninja"
-                && !prof.name.is_empty()
-                && b.name.eq_ignore_ascii_case(&prof.name))
     }) {
         prof.id = d.profiles[pos].id.clone();
         d.profiles.remove(pos);
@@ -1032,301 +1031,6 @@ fn upsert_profile(d: &mut PersistedData, mut prof: CharacterProfile, activate: b
     }
     if activate || d.active_build_id.is_empty() {
         d.active_build_id = pid;
-    }
-}
-
-/// Open a visible Tauri WebView2 window to a `poe.ninja` character page (matching how
-/// `PoEEngine-Trade` uses a live browser tab), let SvelteKit render the character (and let
-/// the user sign in or click Copy PoB if needed), then capture the PoB2 code and close.
-async fn capture_poeninja_via_webview(
-    app: &AppHandle,
-    url_str: &str,
-    char_label: &str,
-) -> Result<String, String> {
-    let parsed_url: tauri::Url = url_str
-        .parse()
-        .map_err(|e| format!("Invalid poe.ninja URL: {}", e))?;
-
-    if let Some(existing) = app.get_webview_window("poeninja_import") {
-        let _ = existing.destroy();
-    }
-
-    let nonce = format!(
-        "{:x}",
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(1)
-    );
-
-    let init_script = format!(
-        r##"(() => {{
-  const NONCE = "{nonce}";
-  if (window.__peNinjaBridgeInstalled === NONCE) return;
-  window.__peNinjaBridgeInstalled = NONCE;
-
-  const CHUNK_SIZE = 1200;
-  let sending = false;
-  let sentValue = "";
-
-  function isPobbinUrl(v) {{
-    return /^https?:\/\/(?:www\.)?pobb\.in\/[A-Za-z0-9_-]{{4,32}}(?:\/raw)?\/?(?:[?#].*)?$/i.test(v);
-  }}
-
-  async function looksLikeValidPobCode(candidate) {{
-    const clean = String(candidate || "").trim().replace(/\s+/g, "");
-    if (isPobbinUrl(clean)) return true;
-    if (clean.length < 80 || !/^[A-Za-z0-9+/=_-]+$/.test(clean)) return false;
-    if (typeof DecompressionStream === "undefined") {{
-      return /^e[NJ]/.test(clean);
-    }}
-    try {{
-      let b64 = clean.replace(/-/g, "+").replace(/_/g, "/");
-      const pad = b64.length % 4;
-      if (pad) b64 += "=".repeat(4 - pad);
-      const bin = atob(b64);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      for (const fmt of ["deflate", "deflate-raw", "gzip"]) {{
-        try {{
-          const s = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(fmt));
-          const buf = await new Response(s).arrayBuffer();
-          const txt = new TextDecoder("utf-8").decode(buf);
-          if (txt.includes("<PathOfBuilding")) return true;
-        }} catch {{}}
-      }}
-    }} catch {{}}
-    return false;
-  }}
-
-  function setStatusText(msg) {{
-    const el = document.getElementById("pe-overlay-import-banner");
-    if (el) el.textContent = msg;
-  }}
-
-  function ensureBanner() {{
-    if (!document.body || document.getElementById("pe-overlay-import-banner")) return;
-    if (!/(^|\.)poe\.ninja$/i.test(location.hostname)) return;
-    const div = document.createElement("div");
-    div.id = "pe-overlay-import-banner";
-    div.textContent = "PoE Engine Overlay: Waiting for PoB2 code (sign in or click Copy PoB if needed)...";
-    Object.assign(div.style, {{
-      position: "fixed",
-      right: "16px",
-      bottom: "16px",
-      zIndex: "2147483647",
-      padding: "9px 13px",
-      borderRadius: "8px",
-      border: "1px solid #c89b3c",
-      background: "rgba(18, 16, 14, 0.96)",
-      color: "#f5d78c",
-      fontFamily: "Segoe UI, system-ui, sans-serif",
-      fontSize: "12.5px",
-      fontWeight: "600",
-      boxShadow: "0 10px 28px rgba(0,0,0,0.65)",
-      pointerEvents: "none",
-    }});
-    document.body.appendChild(div);
-  }}
-
-  function transmit(payload) {{
-    const clean = String(payload || "").trim();
-    if (!clean || sentValue === clean) return;
-    sentValue = clean;
-    sending = true;
-    setStatusText("PoE Engine Overlay: Captured PoB2 code, importing...");
-    const total = Math.max(1, Math.ceil(clean.length / CHUNK_SIZE));
-    let pass = 0;
-    function emitPass() {{
-      if (pass >= 5) {{
-        sending = false;
-        return;
-      }}
-      pass++;
-      for (let i = 0; i < total; i++) {{
-        const part = clean.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
-        setTimeout(() => {{
-          document.title = `PE_POB:${{NONCE}}:${{i}}/${{total}}:${{part}}`;
-        }}, i * 55);
-      }}
-      setTimeout(emitPass, total * 55 + 450);
-    }}
-    emitPass();
-  }}
-
-  async function tryCandidate(raw) {{
-    const val = String(raw || "").trim();
-    if (!val || sending || val === sentValue) return false;
-    if (await looksLikeValidPobCode(val)) {{
-      transmit(val);
-      return true;
-    }}
-    return false;
-  }}
-
-  // Passive tap on clipboard writes if user clicks "Copy PoB" on poe.ninja
-  try {{
-    const origWrite = navigator.clipboard?.writeText?.bind(navigator.clipboard);
-    if (origWrite) {{
-      navigator.clipboard.writeText = async (text) => {{
-        tryCandidate(text).catch(() => {{}});
-        return origWrite(text);
-      }};
-    }}
-  }} catch {{}}
-
-  function collectDomCandidates() {{
-    const out = [];
-    const seen = new Set();
-    const push = (v) => {{
-      const s = String(v || "").trim();
-      if (s && !seen.has(s)) {{
-        seen.add(s);
-        out.push(s);
-      }}
-    }};
-    const nodes = document.querySelectorAll(
-      "input, textarea, a[href*='pobb.in'], [data-clipboard-text], [data-pob], [data-code]"
-    );
-    for (const el of nodes) {{
-      if (el.tagName === "A") {{
-        const href = el.getAttribute("href") || "";
-        if (/pobb\.in\/[A-Za-z0-9_-]{{4,32}}/i.test(href)) push(href);
-      }} else {{
-        push(el.value);
-        push(el.getAttribute("data-clipboard-text"));
-        push(el.getAttribute("data-pob"));
-        push(el.getAttribute("data-code"));
-        push(el.getAttribute("value"));
-      }}
-    }}
-    const html = document.documentElement?.innerHTML || "";
-    const pobb = /https?:\/\/pobb\.in\/[A-Za-z0-9_-]{{4,32}}/i.exec(html);
-    if (pobb) push(pobb[0]);
-    const jsonHit = /"(?:pobCode|pathOfBuildingCode|pobExport|exportCode)"\s*:\s*"([A-Za-z0-9+/=_-]{{80,}})"/i.exec(html);
-    if (jsonHit) push(jsonHit[1]);
-    return out;
-  }}
-
-  async function scanLoop() {{
-    if (!/(^|\.)poe\.ninja$/i.test(location.hostname)) return;
-    ensureBanner();
-    if (!/\/character\//i.test(location.pathname) || sending) return;
-    const candidates = collectDomCandidates();
-    for (const c of candidates) {{
-      if (await tryCandidate(c)) return;
-    }}
-  }}
-
-  setInterval(() => {{
-    scanLoop().catch(() => {{}});
-  }}, 600);
-  window.addEventListener("DOMContentLoaded", () => {{
-    ensureBanner();
-    setTimeout(() => scanLoop().catch(() => {{}}), 500);
-  }});
-}})();"##,
-        nonce = nonce
-    );
-
-    let (tx, rx) = tokio::sync::oneshot::channel::<Result<String, String>>();
-    let tx_slot: Arc<Mutex<Option<tokio::sync::oneshot::Sender<Result<String, String>>>>> =
-        Arc::new(Mutex::new(Some(tx)));
-    let chunks_buf: Arc<Mutex<(usize, Vec<Option<String>>)>> =
-        Arc::new(Mutex::new((0, Vec::new())));
-
-    let tx_title = Arc::clone(&tx_slot);
-    let chunks_title = Arc::clone(&chunks_buf);
-    let nonce_title = nonce.clone();
-
-    let win = tauri::WebviewWindowBuilder::new(
-        app,
-        "poeninja_import",
-        tauri::WebviewUrl::External(parsed_url),
-    )
-    .title(&format!("PoE Engine - poe.ninja Import ({})", char_label))
-    .inner_size(1040.0, 740.0)
-    .center()
-    .visible(true)
-    .focused(true)
-    .initialization_script(&init_script)
-    .on_document_title_changed(move |webview_win, title| {
-        let Some((idx, total, data)) = parse_poeninja_title_chunk(&title, &nonce_title) else {
-            return;
-        };
-        let assembled_opt = {
-            let Ok(mut guard) = chunks_title.lock() else {
-                return;
-            };
-            if guard.0 != total || guard.1.len() != total {
-                guard.0 = total;
-                guard.1 = vec![None; total];
-            }
-            guard.1[idx] = Some(data.to_string());
-            if guard.1.iter().all(|c| c.is_some()) {
-                let joined: String = guard
-                    .1
-                    .iter()
-                    .filter_map(|c| c.as_deref())
-                    .collect();
-                guard.0 = 0;
-                guard.1.clear();
-                Some(joined)
-            } else {
-                None
-            }
-        };
-
-        if let Some(assembled) = assembled_opt {
-            let trimmed = assembled.trim();
-            let valid = parse_pobbin_id(trimmed).is_some() || decode_pob_to_xml(trimmed).is_ok();
-            if valid {
-                if let Ok(mut slot) = tx_title.lock() {
-                    if let Some(sender) = slot.take() {
-                        let _ = sender.send(Ok(trimmed.to_string()));
-                        // Close off the synchronous WebView2 callback thread
-                        tauri::async_runtime::spawn(async move {
-                            let _ = webview_win.close();
-                        });
-                    }
-                }
-            }
-        }
-    })
-    .build()
-    .map_err(|e| format!("Could not open poe.ninja import window: {}", e))?;
-
-    let tx_close = Arc::clone(&tx_slot);
-    win.on_window_event(move |ev| {
-        if matches!(
-            ev,
-            tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed
-        ) {
-            if let Ok(mut slot) = tx_close.lock() {
-                if let Some(sender) = slot.take() {
-                    let _ = sender.send(Err(
-                        "Import cancelled (poe.ninja window was closed before PoB2 code loaded)."
-                            .to_string(),
-                    ));
-                }
-            }
-        }
-    });
-
-    match tokio::time::timeout(Duration::from_secs(120), rx).await {
-        Ok(Ok(Ok(captured))) => {
-            if let Some(id) = parse_pobbin_id(&captured) {
-                fetch_pobbin_code(&id).await
-            } else {
-                Ok(captured)
-            }
-        }
-        Ok(Ok(Err(err))) => Err(err),
-        Ok(Err(_)) => Err("poe.ninja import window closed unexpectedly.".to_string()),
-        Err(_) => {
-            let _ = win.close();
-            Err("Timed out waiting for poe.ninja character to load. Sign in on poe.ninja or copy the PoB2 code directly.".to_string())
-        }
     }
 }
 
@@ -1345,9 +1049,11 @@ async fn import_character(
         .filter(|s| !s.is_empty())
         .map(|s| s.to_string());
 
+    let mut sync_note = None;
     let (raw, source, source_url, resolved_name) =
         if let Some(ninja) = parse_poeninja_character_url(&input) {
-            let code = capture_poeninja_via_webview(&app, &ninja.url, &ninja.character).await?;
+            let (code, note) = ninja_sync::capture(&app, &ninja.url).await?;
+            sync_note = Some(note);
             let final_name = explicit_name.or(Some(ninja.character));
             (code, "poe.ninja".to_string(), ninja.url, final_name)
         } else {
@@ -1370,7 +1076,25 @@ async fn import_character(
         }
     }
     state.save_persisted();
-    Ok(state.snapshot_view())
+    Ok(OverlayStateView { sync_note, ..state.snapshot_view() })
+}
+
+// The user can switch, remove or edit a build while WebView2 is loading.
+fn replace_refreshed(
+    data: &mut PersistedData,
+    previous: &CharacterProfile,
+    mut refreshed: CharacterProfile,
+) -> Result<(), String> {
+    let current = data.profiles.iter_mut().find(|p| p.id == previous.id)
+        .ok_or("Character was removed during sync.")?;
+    if current.source_url != previous.source_url || current.updated_at != previous.updated_at
+        || current.pob_code != previous.pob_code
+    {
+        return Err("Character changed during sync. Retry to use the latest export.".into());
+    }
+    refreshed.id = previous.id.clone();
+    *current = refreshed;
+    Ok(())
 }
 
 #[tauri::command]
@@ -1388,9 +1112,11 @@ async fn refresh_character(
             .ok_or_else(|| "Character profile not found.".to_string())?
     };
 
+    let mut sync_note = None;
     let src = existing.source_url.trim();
     let (raw, source, source_url) = if let Some(ninja) = parse_poeninja_character_url(src) {
-        let code = capture_poeninja_via_webview(&app, &ninja.url, &existing.name).await?;
+        let (code, note) = ninja_sync::capture(&app, &ninja.url).await?;
+        sync_note = Some(note);
         (code, "poe.ninja".to_string(), ninja.url)
     } else if let Some(pobb_id) = parse_pobbin_id(src) {
         let code = fetch_pobbin_code(&pobb_id).await?;
@@ -1406,16 +1132,13 @@ async fn refresh_character(
         );
     };
 
-    let mut refreshed = parse_pob_profile(&raw, Some(&existing.name), &source, &source_url)?;
-    refreshed.id = existing.id.clone();
-
+    let refreshed = parse_pob_profile(&raw, Some(&existing.name), &source, &source_url)?;
     {
         let mut d = state.data.write().map_err(|_| "Lock failed".to_string())?;
-        let was_active = d.active_build_id == existing.id;
-        upsert_profile(&mut d, refreshed, was_active);
+        replace_refreshed(&mut d, &existing, refreshed)?;
     }
     state.save_persisted();
-    Ok(state.snapshot_view())
+    Ok(OverlayStateView { sync_note, ..state.snapshot_view() })
 }
 
 #[tauri::command]
@@ -2138,6 +1861,33 @@ mod tests {
     use std::io::Read;
 
     #[test]
+    fn linked_sync_preserves_identity_and_ignores_stale_results() {
+        let mut data = PersistedData::default();
+        let mut profile = sample_starter_profile();
+        profile.source = "poe.ninja".into();
+        profile.source_url = "https://poe.ninja/poe2/profile/example/league/character/One".into();
+        upsert_profile(&mut data, profile.clone(), true);
+        let mut other = profile.clone();
+        other.id = "second".into();
+        other.source_url = other.source_url.replace("/One", "/Two");
+        upsert_profile(&mut data, other.clone(), true);
+        assert_eq!(data.profiles.len(), 2);
+        let mut update = profile.clone();
+        update.id = "parsed".into();
+        update.level = 19;
+        update.pob_code = "new".into();
+        replace_refreshed(&mut data, &profile, update.clone()).unwrap();
+        assert_eq!(data.active_build_id, other.id);
+        assert_eq!(data.profiles[1].id, profile.id);
+        assert_eq!(data.profiles[1].source_url, profile.source_url);
+        assert_eq!(data.profiles[1].level, 19);
+        assert!(replace_refreshed(&mut data, &profile, update.clone()).is_err());
+        data.profiles.pop();
+        assert!(replace_refreshed(&mut data, &profile, update).is_err());
+        assert_eq!(data.profiles.len(), 1);
+    }
+
+    #[test]
     fn log_rewards_survive_refresh_and_stay_with_the_selected_character() {
         let mut data = PersistedData::default();
         let mut profile = sample_starter_profile();
@@ -2620,10 +2370,10 @@ Implicits: 1
         assert!(parse_poeninja_character_url("https://example.com/character/Foo").is_none());
 
         let (idx, total, data) =
-            parse_poeninja_title_chunk("PE_POB:abc123:1/3:hello_chunk", "abc123")
+            pob_import::parse_poeninja_title_chunk("PE_POB:abc123:1/3:hello_chunk", "abc123")
                 .expect("parse chunk");
         assert_eq!((idx, total, data), (1, 3, "hello_chunk"));
-        assert!(parse_poeninja_title_chunk("PE_POB:wrong:0/1:x", "abc123").is_none());
+        assert!(pob_import::parse_poeninja_title_chunk("PE_POB:wrong:0/1:x", "abc123").is_none());
 
         let vdf = r#""libraryfolders"
 {

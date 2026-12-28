@@ -7,6 +7,10 @@
   let currentVerdict = null;
   let pinnedCompare = null;
   let currentCraftPlan = null;
+  let profileBusy = false;
+  let ribbonSync = false;
+  let statusTimer;
+  const ninjaUrl = value => /^(?:https?:\/\/)?(?:www\.)?poe\.ninja\/.+\/character\//i.test(String(value || "").trim());
   let filterRevision = 0;
   let filterPreview = null;
 
@@ -372,6 +376,7 @@
     $("btn-pin").setAttribute("aria-pressed", String(Boolean(st.overlayPinned)));
     $("btn-pin").textContent = st.overlayPinned ? "Pinned" : "Pin";
 
+    $("btn-ninja-sync").hidden = !ninjaUrl(next?.sourceUrl);
     const sel = $("active-char-select");
     if (st.profiles.length) {
       sel.disabled = false;
@@ -410,7 +415,7 @@
               }
               ${
                 p.sourceUrl
-                  ? `<button class="btn btn-sm btn-blue" data-ref-char="${esc(p.id)}" title="Re-sync from ${esc(p.source || "source")}">Refresh</button>`
+                  ? `<button class="btn btn-sm btn-blue" data-ref-char="${esc(p.id)}" ${profileBusy ? "disabled" : ""} title="Re-sync from ${esc(p.source || "source")}">${ninjaUrl(p.sourceUrl) ? "Refresh &amp; Sync" : "Refresh"}</button>`
                   : ""
               }
               <button class="btn btn-sm btn-ghost" data-del-char="${esc(p.id)}">Remove</button>
@@ -929,6 +934,9 @@
 
     if (listen) {
       try {
+        await listen("ninja-attention", () => {
+          if (profileBusy) syncStatus("Check the poe.ninja window to sign in or choose Copy PoB.");
+        });
         await listen("copy-button-error", (ev) => {
           $("latency-pill").textContent = $("latency-pill").title = ev.payload;
           $("settings-status").textContent = ev.payload;
@@ -1025,12 +1033,57 @@
     });
 
     // Character & Guide import
+    function syncStatus(message, done = false) {
+      $("import-status").textContent = message;
+      if (ribbonSync) {
+        const bar = $("ninja-status");
+        bar.hidden = false;
+        bar.textContent = message;
+        if (done) statusTimer = setTimeout(() => { bar.hidden = true; }, 8000);
+      }
+    }
+
+    function updateImportButton() {
+      $("btn-import-active").textContent = ninjaUrl($("import-input").value) ? "Import & Sync" : "Import Character";
+    }
+    $("import-input").addEventListener("input", updateImportButton);
+
+    function setBusy(busy, ribbon = false) {
+      profileBusy = busy;
+      ribbonSync = ribbon;
+      if (busy) {
+        clearTimeout(statusTimer);
+        $("ninja-status").hidden = true;
+      }
+      for (const id of ["btn-import-active", "btn-import-guide", "btn-ninja-sync"]) $(id).disabled = busy;
+      $("btn-ninja-sync").textContent = busy && ribbon ? "…" : "↻";
+      for (const btn of document.querySelectorAll("[data-ref-char]")) btn.disabled = busy;
+    }
+
+    async function refreshCharacter(id, ribbon = false) {
+      const profile = appState?.profiles.find(p => p.id === id);
+      if (!profile || profileBusy) return;
+      setBusy(true, ribbon);
+      syncStatus(ninjaUrl(profile.sourceUrl) ? "Refreshing on poe.ninja…" : "Refreshing character…");
+      try {
+        const next = await invoke("refresh_character", { id });
+        renderState(next);
+        const updated = next.profiles.find(p => p.id === id);
+        const detail = updated ? `${updated.name} · Lv ${updated.level} · ${updated.equippedSlots.length} slots` : "";
+        syncStatus([next.syncNote || "Character refreshed.", detail].filter(Boolean).join(" "), true);
+      } catch (err) {
+        syncStatus(`Refresh failed: ${err}`, true);
+      } finally {
+        setBusy(false);
+      }
+    }
+    $("btn-ninja-sync").addEventListener("click", () => refreshCharacter(appState?.activeBuildId, true));
+
     async function doImport(asGuide) {
+      if (profileBusy) return;
+      setBusy(true);
       const raw = $("import-input").value.trim();
-      const isNinja = /poe\.ninja\/.+\/character\//i.test(raw);
-      $("import-status").textContent = isNinja
-        ? "Opening poe.ninja window to load your character (sign in if asked; closes automatically)..."
-        : "Importing...";
+      syncStatus(ninjaUrl(raw) ? "Refreshing on poe.ninja…" : "Importing…");
       try {
         const next = await invoke("import_character", {
           input: raw,
@@ -1039,16 +1092,22 @@
           makeActive: !asGuide,
         });
         renderState(next);
-        $("import-input").value = "";
-        $("import-name").value = "";
+        if ($("import-input").value.trim() === raw) {
+          $("import-input").value = "";
+          $("import-name").value = "";
+          updateImportButton();
+        }
         const imported = next.profiles?.[0];
-        $("import-status").textContent = asGuide
+        const message = asGuide
           ? "Target Guide imported."
           : imported
           ? `Imported ${imported.name} (Lv ${imported.level}, ${imported.equippedSlots.length} slots).`
           : "Character imported.";
+        syncStatus(next.syncNote ? next.syncNote + " " + message : message);
       } catch (err) {
-        $("import-status").textContent = `Import failed: ${err}`;
+        syncStatus(`Import failed: ${err}`);
+      } finally {
+        setBusy(false);
       }
     }
     $("btn-import-active").addEventListener("click", () => doImport(false));
@@ -1093,17 +1152,7 @@
         renderState(await invoke("set_active_character", { id: t.dataset.actChar }));
         if (currentVerdict?.rawItemText) await evaluateText(currentVerdict.rawItemText);
       } else if (t.dataset.refChar) {
-        $("import-status").textContent = "Refreshing character (opening poe.ninja if needed)...";
-        try {
-          const next = await invoke("refresh_character", { id: t.dataset.refChar });
-          renderState(next);
-          const refreshed = next.profiles?.find((p) => p.id === t.dataset.refChar);
-          $("import-status").textContent = refreshed
-            ? `Refreshed ${refreshed.name} (Lv ${refreshed.level}, ${refreshed.equippedSlots.length} slots).`
-            : "Character refreshed.";
-        } catch (err) {
-          $("import-status").textContent = `Refresh failed: ${err}`;
-        }
+        await refreshCharacter(t.dataset.refChar);
       } else if (t.dataset.delChar) {
         renderState(await invoke("delete_character", { id: t.dataset.delChar }));
       } else if (t.dataset.delGuide) {
