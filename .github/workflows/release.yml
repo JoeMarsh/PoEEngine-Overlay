@@ -83,9 +83,9 @@ jobs:
         with:
           workspaces: "PoEEngine-Overlay/src-tauri -> target"
 
-      - name: Test release signing with disposable keys
+      - name: Test the update badge and release signing with disposable keys
         working-directory: PoEEngine-Overlay
-        run: node --test scripts/test_sign_update.mjs
+        run: node --test scripts/test_sign_update.mjs scripts/test_update_badge.mjs
 
       - name: Run Rust unit, 4-layer verdict, OCR, and Craft Guide tests
         working-directory: PoEEngine-Overlay/src-tauri

@@ -10,7 +10,7 @@ use std::{
     fs::{self, OpenOptions},
     io::Write,
     os::windows::fs::OpenOptionsExt,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -27,10 +27,41 @@ type Result<T> = std::result::Result<T, &'static str>;
 #[derive(Clone, Serialize)]
 pub(crate) struct Status {
     version: &'static str,
+    #[serde(rename = "readyVersion")]
+    ready_version: Option<String>,
     available: bool,
     automatic: bool,
     busy: bool,
     message: String,
+}
+
+impl Status {
+    fn commit_verified(&mut self, install: &Install, stage: &Path, version: String, manual: bool) {
+        // A later check can change the message while this package is still ready.
+        if install.commit(stage, manual).is_ok() {
+            self.message = format!("v{version} verified. Ready on next launch.");
+            self.ready_version = Some(version);
+        } else {
+            self.message = STORAGE.into();
+        }
+    }
+
+    fn set_automatic(&mut self, install: &Install, enabled: bool) -> Result<()> {
+        install.set_automatic(enabled).map_err(|_| STORAGE)?;
+        self.automatic = enabled;
+        if !enabled && !install.next.join("manual").is_file() {
+            self.ready_version = None;
+        }
+        if !self.busy && self.ready_version.is_none() {
+            self.message = if enabled {
+                "Automatic updates on."
+            } else {
+                "Automatic updates off."
+            }
+            .into();
+        }
+        Ok(())
+    }
 }
 
 struct Control {
@@ -74,6 +105,7 @@ impl Updater {
         let status = Status {
             available: install.is_some(),
             version: env!("CARGO_PKG_VERSION"),
+            ready_version: None,
             automatic: install.as_ref().is_some_and(|i| i.automatic()),
             busy: false,
             message: message.into(),
@@ -118,20 +150,11 @@ pub(crate) fn update_status(app: AppHandle, state: State<'_, Updater>) -> Status
 pub(crate) fn automatic_updates(enabled: bool, state: State<'_, Updater>) -> Result<Status> {
     let mut control = state.control.lock().unwrap();
     let install = state.install.as_ref().ok_or(STORAGE)?;
-    install.set_automatic(enabled).map_err(|_| STORAGE)?;
+    control.status.set_automatic(install, enabled)?;
     if !enabled {
         if let Some(cancel) = &control.cancel {
             let _ = cancel.send(());
         }
-    }
-    control.status.automatic = enabled;
-    if !control.status.busy && !install.next.join("manual").is_file() {
-        control.status.message = if enabled {
-            "Automatic updates on."
-        } else {
-            "Automatic updates off."
-        }
-        .into();
     }
     Ok(control.status.clone())
 }
@@ -177,18 +200,19 @@ fn start_check(app: &AppHandle, manual: bool) {
         };
         let state = handle.state::<Updater>();
         let mut control = state.control.lock().unwrap();
-        control.status.message = if !manual && cancel.has_changed().unwrap_or(true) {
-            "Automatic check cancelled.".into()
+        if !manual && cancel.has_changed().unwrap_or(true) {
+            control.status.message = "Automatic check cancelled.".into();
         } else {
             match result {
-                Ok(Some((stage, version))) => match install.commit(&stage, manual) {
-                    Ok(()) => format!("v{version} verified. Ready on next launch."),
-                    Err(_) => STORAGE.into(),
-                },
-                Ok(None) => "Up to date.".into(),
-                Err(msg) => msg.into(),
+                Ok(Some((stage, version))) => {
+                    control
+                        .status
+                        .commit_verified(&install, &stage, version, manual);
+                }
+                Ok(None) => control.status.message = "Up to date.".into(),
+                Err(msg) => control.status.message = msg.into(),
             }
-        };
+        }
         control.cancel = None;
         control.status.busy = false;
         let _ = handle.emit("update-status", &control.status);

@@ -35,7 +35,9 @@ into a writable folder of your own. Always start the original `poe2_overlay.exe`
 Versions through v0.1.1 need one manual upgrade to a release with a configured update key.
 
 Signed builds check GitHub a minute after startup and every six hours while open.
-They download and verify the full portable app in the background. Quit and reopen
+They download and verify the full portable app in the background. Starting with
+v0.1.3, a green **Update ready** badge appears in the header when a verified
+update is staged. Select it to open update settings. Quit and reopen
 the overlay whenever convenient to use the update. There is no forced restart.
 Under **Characters & Settings → Overlay**, check the running version, disable
 automatic downloads or choose **Check for updates** to check and stage one now.

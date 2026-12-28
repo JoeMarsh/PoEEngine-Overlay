@@ -70,7 +70,7 @@ fn install(root: &Path, pair: &Ed25519KeyPair) -> Install {
     }
 }
 
-fn stage(i: &Install, pair: &Ed25519KeyPair, version: &str, manual: bool) {
+fn unpack(i: &Install, pair: &Ed25519KeyPair, version: &str) -> (PathBuf, String) {
     let (meta, zip) = fixture(version);
     let envelope = signed(pair, &meta);
     let stage = i.staging().unwrap();
@@ -82,8 +82,40 @@ fn stage(i: &Install, pair: &Ed25519KeyPair, version: &str, manual: bool) {
         stage,
         envelope,
     };
-    let (path, _) = download.unpack().unwrap();
+    download.unpack().unwrap()
+}
+
+fn stage(i: &Install, pair: &Ed25519KeyPair, version: &str, manual: bool) {
+    let (path, _) = unpack(i, pair, version);
     i.commit(&path, manual).unwrap();
+}
+
+#[test]
+fn badge_requires_a_committed_update_and_respects_manual_activation() {
+    let dir = Temp::new();
+    let pair = keypair();
+    let i = install(&dir.0, &pair);
+    let mut status = super::super::Status {
+        version: "1.0.0",
+        ready_version: None,
+        available: true,
+        automatic: true,
+        busy: false,
+        message: String::new(),
+    };
+    let (path, version) = unpack(&i, &pair, "1.1.0");
+    status.commit_verified(&i, &path.join("missing"), version.clone(), false);
+    assert!(status.ready_version.is_none());
+    status.commit_verified(&i, &path, version, false);
+    assert_eq!(json!(status)["readyVersion"], "1.1.0");
+    status.set_automatic(&i, false).unwrap();
+    assert!(status.ready_version.is_none());
+    status.set_automatic(&i, true).unwrap();
+    assert!(status.ready_version.is_none());
+    let (path, version) = unpack(&i, &pair, "1.2.0");
+    status.commit_verified(&i, &path, version, true);
+    status.set_automatic(&i, false).unwrap();
+    assert_eq!(json!(status)["readyVersion"], "1.2.0");
 }
 
 #[test]

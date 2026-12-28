@@ -642,10 +642,15 @@
   }
 
   async function bindUpdates() {
+    const badge = $("update-ready");
     const check = $("btn-update");
     const automatic = $("auto-update");
     const message = $("update-status");
     function show(status) {
+      badge.hidden = !status.readyVersion;
+      badge.title = status.readyVersion
+        ? `v${status.readyVersion} verified. Quit and reopen the Overlay to update.`
+        : "";
       $("update-version").textContent = "v" + status.version;
       check.disabled = status.busy || !status.available;
       automatic.disabled = !status.available;
@@ -654,6 +659,10 @@
     }
     if (listen) await listen("update-status", event => show(event.payload));
     show(await invoke("update_status"));
+    badge.addEventListener("click", () => {
+      setHubTab("chars");
+      message.scrollIntoView({ block: "center" });
+    });
     automatic.addEventListener("change", async () => {
       automatic.disabled = true;
       try {
