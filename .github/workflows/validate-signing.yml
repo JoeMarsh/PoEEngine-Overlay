@@ -1,0 +1,25 @@
+name: Validate Overlay signing key
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: github.repository == 'JoeMarsh/PoEEngine-Overlay' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: overlay-release
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/sign_update.mjs
+            /src-tauri/updater.pub
+      - name: Verify a fresh in-memory challenge against the pinned key
+        env:
+          OVERLAY_SIGNING_KEY: ${{ secrets.OVERLAY_SIGNING_KEY }}
+        run: node scripts/sign_update.mjs validate
