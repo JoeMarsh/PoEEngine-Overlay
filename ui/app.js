@@ -641,6 +641,40 @@
     setHubTab("craft");
   }
 
+  async function bindUpdates() {
+    const check = $("btn-update");
+    const automatic = $("auto-update");
+    const message = $("update-status");
+    function show(status) {
+      $("update-version").textContent = "v" + status.version;
+      check.disabled = status.busy || !status.available;
+      automatic.disabled = !status.available;
+      automatic.checked = status.automatic;
+      message.textContent = status.message;
+    }
+    if (listen) await listen("update-status", event => show(event.payload));
+    show(await invoke("update_status"));
+    automatic.addEventListener("change", async () => {
+      automatic.disabled = true;
+      try {
+        show(await invoke("automatic_updates", { enabled: automatic.checked }));
+      } catch (error) {
+        automatic.checked = !automatic.checked;
+        automatic.disabled = false;
+        message.textContent = String(error);
+      }
+    });
+    check.addEventListener("click", async () => {
+      check.disabled = true;
+      try {
+        await invoke("check_for_update");
+      } catch (error) {
+        check.disabled = false;
+        message.textContent = String(error);
+      }
+    });
+  }
+
   async function init() {
     restoreSections();
     $("set-game-copies").addEventListener("change", showCheckControls);
@@ -689,8 +723,10 @@
       if (e.key === "Escape") invoke("dismiss_overlay_card").catch(() => {});
     });
 
+    let rendered = false;
     try {
       renderState(await invoke("get_overlay_state"));
+      rendered = true;
     } catch (err) {
       $("latency-pill").textContent = `Init err: ${err}`;
     }
@@ -926,6 +962,9 @@
         $("settings-status").textContent = `Economy refresh failed: ${err}`;
       }
     });
+    if (rendered) {
+      bindUpdates().catch(() => { $("update-status").textContent = "Updates unavailable."; });
+    }
   }
 
   init();

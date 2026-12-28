@@ -14,8 +14,7 @@ on:
         type: boolean
         default: false
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: overlay-sync
@@ -23,80 +22,84 @@ concurrency:
 
 jobs:
   sync:
+    if: github.repository == 'JoeMarsh/PoEEngine-Overlay' && github.ref == 'refs/heads/main'
     runs-on: windows-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.push.outputs.tag }}
+      commit: ${{ steps.push.outputs.commit }}
     steps:
       - name: Checkout PoEEngine-Overlay
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: PoEEngine-Overlay
           fetch-depth: 0
 
       - name: Checkout Pathofexile2BuildEngine (main)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: JoeMarsh/Pathofexile2BuildEngine
           ref: main
+          persist-credentials: false
           path: Pathofexile2BuildEngine
 
       - name: Checkout PathOfBuilding-PoE2 (poeengine-1.0)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: JoeMarsh/PathOfBuilding-PoE2
           ref: poeengine-1.0
+          persist-credentials: false
           path: PathOfBuilding-PoE2
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /src/Data/ModItem.lua
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
 
       - name: Regenerate meta_builds.json and craft_pools.json
         shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           Invoke-WebRequest -UseBasicParsing -Uri "https://poeengine.com/data/builds_index.json" -OutFile "builds_index.json"
-          python PoEEngine-Overlay/scripts/export_meta_builds.py --input builds_index.json --output PoEEngine-Overlay/data/meta_builds.json
-          python PoEEngine-Overlay/scripts/export_craft_pools.py --input PathOfBuilding-PoE2/src/Data/ModItem.lua --output PoEEngine-Overlay/data/craft_pools.json
+          python PoEEngine-Overlay/scripts/export_meta_builds.py --input builds_index.json --output generated/meta_builds.json
+          python PoEEngine-Overlay/scripts/export_craft_pools.py --input PathOfBuilding-PoE2/src/Data/ModItem.lua --output generated/craft_pools.json
 
       - name: Record engine provenance and detect drift
         id: diff
         shell: pwsh
+        env:
+          FORCE_RELEASE: ${{ inputs.force_release }}
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           $engineSha = (git -C Pathofexile2BuildEngine rev-parse HEAD).Trim()
           $pobSha = (git -C PathOfBuilding-PoE2 rev-parse HEAD).Trim()
-          $pyVer = ((Get-Content "Pathofexile2BuildEngine/pyproject.toml" -Raw) -match '(?m)^version\s*=\s*"([^"]+)"') | Out-Null
-          $engineVer = $Matches[1]
-          $statePath = "PoEEngine-Overlay/data/sync_state.json"
-          $state = [ordered]@{
-            engineVersion = $engineVer
-            engineCommit = $engineSha
-            pob2Commit = $pobSha
-          } | ConvertTo-Json
-          [System.IO.File]::WriteAllText($statePath, $state + "`n", [System.Text.UTF8Encoding]::new($false))
+          python PoEEngine-Overlay/scripts/stage_catalogs.py $engineSha $pobSha
 
           Set-Location PoEEngine-Overlay
           $dirty = git status --porcelain -- data/
-          if ($dirty -or "${{ inputs.force_release }}" -eq "true") {
+          if ($dirty -or $env:FORCE_RELEASE -eq "true") {
             Add-Content $env:GITHUB_OUTPUT "changed=true"
-            Add-Content $env:GITHUB_OUTPUT "engine_version=$engineVer"
           } else {
             Add-Content $env:GITHUB_OUTPUT "changed=false"
             Write-Host "Overlay catalogs and engine commit are already up to date."
           }
 
-      - name: Run Rust test suite against updated catalogs and engine crates
+      - name: Bump patch version before testing
         if: steps.diff.outputs.changed == 'true'
-        working-directory: PoEEngine-Overlay/src-tauri
-        run: cargo test --release
-
-      - name: Bump patch version, commit, push, and tag
-        if: steps.diff.outputs.changed == 'true'
+        id: bump
+        working-directory: PoEEngine-Overlay
         shell: pwsh
         run: |
-          Set-Location PoEEngine-Overlay
-          $tauriPath = "src-tauri/tauri.conf.json"
-          $cargoPath = "src-tauri/Cargo.toml"
+          $tauriPath = (Resolve-Path "src-tauri/tauri.conf.json").Path
+          $cargoPath = (Resolve-Path "src-tauri/Cargo.toml").Path
           $tauri = Get-Content $tauriPath -Raw | ConvertFrom-Json
+          if ($tauri.version -notmatch '^\d+\.\d+\.\d+$') { throw "Expected a stable version" }
           $parts = $tauri.version.Split(".") | ForEach-Object { [int]$_ }
           $parts[2] = $parts[2] + 1
           $nextVer = "$($parts[0]).$($parts[1]).$($parts[2])"
@@ -105,13 +108,53 @@ jobs:
           $cargoText = Get-Content $cargoPath -Raw
           $cargoText = [regex]::Replace($cargoText, '(?m)^version\s*=\s*"[^"]+"', "version = `"$nextVer`"", 1)
           [System.IO.File]::WriteAllText($cargoPath, $cargoText, [System.Text.UTF8Encoding]::new($false))
+          Add-Content $env:GITHUB_OUTPUT "version=$nextVer"
 
+      - name: Run Rust tests and refresh Cargo.lock for the new version
+        if: steps.diff.outputs.changed == 'true'
+        working-directory: PoEEngine-Overlay/src-tauri
+        run: cargo test --release -- --test-threads=1
+
+      - name: Push the tested commit and optional release tag
+        if: steps.diff.outputs.changed == 'true'
+        id: push
+        working-directory: PoEEngine-Overlay
+        shell: pwsh
+        env:
+          NEXT_VERSION: ${{ steps.bump.outputs.version }}
+          AUTO_TAG: ${{ inputs.auto_tag }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $tag = "v$env:NEXT_VERSION"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/ src-tauri/Cargo.toml src-tauri/tauri.conf.json
-          git commit -m "Sync Overlay catalogs and engine crates with PoE Engine v${{ steps.diff.outputs.engine_version }} (v$nextVer)"
-          git push origin HEAD:main
-          if ("${{ inputs.auto_tag }}" -eq "true") {
-            git tag -a "v$nextVer" -m "Release v$nextVer"
-            git push origin "v$nextVer"
+          git add data/meta_builds.json data/craft_pools.json data/sync_state.json src-tauri/Cargo.toml src-tauri/Cargo.lock src-tauri/tauri.conf.json
+          git commit -m "Sync Overlay catalogs and engine crates ($tag)"
+          if ($env:AUTO_TAG -eq "true") {
+            $commit = (git rev-parse HEAD).Trim()
+            git tag -a $tag -m "Release $tag"
+            git push --atomic origin HEAD:refs/heads/main "refs/tags/$tag"
+            Add-Content $env:GITHUB_OUTPUT "tag=$tag"
+            Add-Content $env:GITHUB_OUTPUT "commit=$commit"
+          } else {
+            git push origin HEAD:refs/heads/main
           }
+
+  dispatch-release:
+    needs: sync
+    if: inputs.auto_tag && needs.sync.outputs.tag != '' && needs.sync.outputs.commit != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      # GITHUB_TOKEN pushes do not trigger another push workflow. An explicit
+      # dispatch runs on the tag, preserving the release environment's tag rules.
+      - name: Request the tagged release build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.sync.outputs.tag }}
+          SYNC_COMMIT: ${{ needs.sync.outputs.commit }}
+        run: |
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$RELEASE_TAG" \
+            --raw-field "sync_commit=$SYNC_COMMIT"

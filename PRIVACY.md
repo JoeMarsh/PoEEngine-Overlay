@@ -21,7 +21,19 @@ third-party tool guidelines and local-first privacy.
 - **No telemetry or tracking:** Item checks, character profiles, alts, and saved
   guides stay locally on your machine.
 
-## Optional Network Requests (Strictly User-Triggered or Opt-In)
+## Overlay updates
+
+On Windows x86_64 builds with a configured update key, automatic updates are
+on by default. About one minute after startup and every six hours while open,
+the overlay requests the latest signed inventory from GitHub Releases. It
+downloads a newer portable ZIP from GitHub and its release asset hosts.
+GitHub receives ordinary HTTPS request information, including your IP address
+and a fixed updater user agent. These requests include no game data, profile,
+clipboard contents, account, device identifier, cookies or access tokens.
+Turn off automatic downloads in **Characters & Settings → Overlay** to stop
+automatic requests for this portable copy. A manual check still contacts GitHub.
+
+## Other optional network requests
 1. **Economy Cache (Layer 4):** Optional read-only GET requests to public
    `poe.ninja` / `poe2scout` pricing endpoints, cached locally on disk with TTL
    to minimize requests.

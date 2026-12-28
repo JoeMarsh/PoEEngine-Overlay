@@ -28,9 +28,22 @@ in under 1 ms locally.
 
 - **Read-only `Client.txt` Watcher:** Auto-discovers PoE2 `Client.txt` across Steam and standalone installs, detects level-ups, and switches Combat Sim tiers automatically by zone (Hideout / Campaign / Early Maps / T15 Juiced / Pinnacle).
 
+## Portable Windows updates
+
+Extract the full Windows x86_64 ZIP from [GitHub Releases](https://github.com/JoeMarsh/PoEEngine-Overlay/releases)
+into a writable folder of your own. Always start the original `poe2_overlay.exe`.
+Versions through v0.1.1 need one manual upgrade to a release with a configured update key.
+
+Signed builds check GitHub a minute after startup and every six hours while open.
+They download and verify the full portable app in the background. Quit and reopen
+the overlay whenever convenient to use the update. There is no forced restart.
+Under **Characters & Settings → Overlay**, check the running version, disable
+automatic downloads or choose **Check for updates** to check and stage one now.
+See [signing and recovery](docs/UPDATES.md).
+
 ## Building & Running Locally
 
-Requires Rust (MSVC toolchain), Windows WebView2 runtime, and a sibling checkout
+Requires current stable Rust (MSVC toolchain, minimum 1.89), Windows WebView2 runtime, and a sibling checkout
 of `Pathofexile2BuildEngine` at `../Pathofexile2BuildEngine`.
 
 ```powershell

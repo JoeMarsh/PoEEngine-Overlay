@@ -14,6 +14,8 @@ pub mod pob_import;
 pub mod pob_watcher;
 pub mod price_check;
 pub mod trade_sync;
+#[cfg(windows)]
+mod updater;
 pub mod weakest_slots;
 pub mod win_overlay;
 
@@ -1672,6 +1674,8 @@ fn trigger_ocr_check(app: &AppHandle) {
 }
 
 pub fn run() {
+    #[cfg(windows)]
+    let Some(updates) = updater::Updater::bootstrap() else { return };
     let app_state = AppState::new();
     let (sync_enabled, sync_port, startup_settings) = {
         let d = app_state.data.read().unwrap();
@@ -1693,6 +1697,8 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(app_state)
         .setup(move |app| {
+            #[cfg(windows)]
+            app.manage(updates);
             // Optional opt-in local Trade Sync loopback bridge (127.0.0.1 only)
             if sync_enabled {
                 spawn_trade_sync_server(sync_port, sync_token_arc, sync_adapter);
@@ -1983,6 +1989,12 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            #[cfg(windows)]
+            updater::update_status,
+            #[cfg(windows)]
+            updater::automatic_updates,
+            #[cfg(windows)]
+            updater::check_for_update,
             get_overlay_state,
             check_item_text,
             check_clipboard_now,
